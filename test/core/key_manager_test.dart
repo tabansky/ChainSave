@@ -1,4 +1,6 @@
 import 'package:favourites/core/crypto/key_manager.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _MemoryStore implements SecretStore {
@@ -14,6 +16,47 @@ class _MemoryStore implements SecretStore {
   Future<void> delete(String key) async {
     values.remove(key);
   }
+}
+
+class _ThrowingStorage extends FlutterSecureStorage {
+  const _ThrowingStorage();
+
+  Never _fail() =>
+      throw PlatformException(code: 'unavailable', message: 'boom');
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => _fail();
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => _fail();
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) => _fail();
 }
 
 void main() {
@@ -37,5 +80,30 @@ void main() {
     store.values['favourites.local_db_key'] = 'abc';
     final manager = KeyManager(store: store);
     expect(manager.localDbKeyHex(), throwsStateError);
+  });
+
+  group('SecureStorageSecretStore maps PlatformException', () {
+    final store = SecureStorageSecretStore(const _ThrowingStorage());
+
+    Matcher throwsKeyringUnavailable() => throwsA(
+          isA<KeyringUnavailableException>().having(
+            (e) => e.message,
+            'message',
+            'boom',
+          ),
+        );
+
+    test(
+      'read',
+      () => expectLater(store.read('k'), throwsKeyringUnavailable()),
+    );
+    test(
+      'write',
+      () => expectLater(store.write('k', 'v'), throwsKeyringUnavailable()),
+    );
+    test(
+      'delete',
+      () => expectLater(store.delete('k'), throwsKeyringUnavailable()),
+    );
   });
 }
