@@ -47,6 +47,8 @@ dependencies:
   media_kit: ^1.2.6
   media_kit_video: ^2.0.1
   media_kit_libs_video: ^1.0.7
+  uuid: ^4.6.0
+  path: ^1.9.1
 
 dev_dependencies:
   flutter_test:
