@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:drift/drift.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/db/open_database.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -52,6 +53,30 @@ void main() {
         .customSelect("SELECT item_id FROM items_fts WHERE items_fts MATCH 'cafe'")
         .get();
     expect(rows.single.read<String>('item_id'), 'i1');
+    await db.close();
+  });
+
+  test('foreign keys reject an orphan item', () async {
+    final db = await open();
+    await expectLater(
+      db.customStatement(
+        "INSERT INTO items (id, chat_id, text, search_text, hlc, field_hlc, "
+        "deleted, created_at, updated_at) VALUES "
+        "('i1', 'missing', NULL, '', '0000000000001-000000-d', '{}', 0, 0, 0)",
+      ),
+      throwsA(predicate((e) => '$e'.contains('FOREIGN KEY constraint failed'))),
+    );
+    await db.close();
+  });
+
+  test('space_configs only allows the seed row', () async {
+    final db = await open();
+    await expectLater(
+      db.into(db.spaceConfigs).insert(
+            SpaceConfigsCompanion.insert(id: const Value(2), spaceId: 'other'),
+          ),
+      throwsA(predicate((e) => '$e'.contains('CHECK constraint failed'))),
+    );
     await db.close();
   });
 

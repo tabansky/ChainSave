@@ -103,10 +103,11 @@ class ItemRepository {
   }
 
   Future<List<Item>> search(String chatId, String query) async {
-    final terms = query.trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty);
+    final terms = query.trim().split(RegExp(r'\s+')).where((t) =>
+        RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(t));
     if (terms.isEmpty) return const [];
     final match = terms
-        .map((t) => '"${t.replaceAll('"', '""')}"')
+        .map((t) => '"${t.replaceAll('"', '""')}"*')
         .join(' AND ');
     final rows = await db.customSelect(
       'SELECT item_id FROM items_fts WHERE items_fts MATCH ?',

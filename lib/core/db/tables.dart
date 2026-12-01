@@ -18,7 +18,7 @@ class Chats extends Table {
 @DataClassName('ItemRow')
 class Items extends Table {
   TextColumn get id => text()();
-  TextColumn get chatId => text()();
+  TextColumn get chatId => text().references(Chats, #id)();
   // The SQL column is `text`; the Dart getter avoids shadowing text().
   TextColumn get itemText => text().named('text').nullable()();
   TextColumn get url => text().nullable()();
@@ -39,7 +39,7 @@ class Items extends Table {
 @DataClassName('AttachmentRow')
 class Attachments extends Table {
   TextColumn get id => text()();
-  TextColumn get itemId => text()();
+  TextColumn get itemId => text().references(Items, #id)();
   TextColumn get kind => text()();
   TextColumn get fileName => text()();
   TextColumn get mimeType => text().nullable()();
@@ -72,7 +72,7 @@ class Blobs extends Table {
 
 @DataClassName('ItemTagRow')
 class ItemTags extends Table {
-  TextColumn get itemId => text()();
+  TextColumn get itemId => text().references(Items, #id)();
   TextColumn get tagNormalized => text()();
   TextColumn get tagName => text()();
   BoolColumn get present => boolean().withDefault(const Constant(true))();
@@ -83,7 +83,8 @@ class ItemTags extends Table {
 
 @DataClassName('SpaceConfigRow')
 class SpaceConfigs extends Table {
-  IntColumn get id => integer()();
+  IntColumn get id =>
+      integer().customConstraint('NOT NULL CHECK (id = 1)')();
   TextColumn get spaceId => text()();
   TextColumn get primaryRelayUrl => text().nullable()();
   IntColumn get descriptorEpoch => integer().withDefault(const Constant(0))();

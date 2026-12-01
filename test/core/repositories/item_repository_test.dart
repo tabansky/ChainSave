@@ -46,6 +46,18 @@ void main() {
     expect(found.single.tags, containsAll(['flutter', 'architecture']));
   });
 
+  test('search matches a token prefix', () async {
+    final chat = await chats.create('Dev');
+    await items.add(chatId: chat.id, text: 'drift database');
+    expect(await items.search(chat.id, 'drif'), hasLength(1));
+  });
+
+  test('punctuation-only queries return nothing', () async {
+    final chat = await chats.create('Dev');
+    await items.add(chatId: chat.id, text: 'drift database');
+    expect(await items.search(chat.id, '!!! ???'), isEmpty);
+  });
+
   test('delete removes the item from search', () async {
     final chat = await chats.create('Dev');
     final item = await items.add(chatId: chat.id, text: 'temporary note');

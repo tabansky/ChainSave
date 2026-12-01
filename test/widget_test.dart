@@ -76,6 +76,37 @@ void main() {
     expect(find.text('Remember to measure before optimizing.'), findsOneWidget);
   });
 
+  testWidgets('composer saves a tag-only item', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Ideas'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '#reading');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('composer-save')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('#reading'), findsOneWidget);
+  });
+
+  testWidgets('composer disables Save when tags normalize to nothing', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Ideas'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField).last, '##');
+    await tester.pump();
+
+    expect(
+      tester
+          .widget<FilledButton>(find.byKey(const Key('composer-save')))
+          .onPressed,
+      isNull,
+    );
+  });
+
   testWidgets('pasted URL is saved as a link preview', (tester) async {
     await pumpApp(tester);
     await tester.tap(find.text('Ideas'));

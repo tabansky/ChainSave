@@ -37,10 +37,8 @@ class _ComposerState extends ConsumerState<Composer> {
   }
 
   void _updateCanSave() {
-    final canSave =
-        _text.text.trim().isNotEmpty ||
-        _tags.text.trim().isNotEmpty ||
-        _pending.isNotEmpty;
+    final tags = parseTags(_tags.text);
+    final canSave = _text.text.trim().isNotEmpty || tags.isNotEmpty;
     if (canSave != _canSave) setState(() => _canSave = canSave);
   }
 
@@ -65,12 +63,14 @@ class _ComposerState extends ConsumerState<Composer> {
   Future<void> _save() async {
     final raw = _text.text.trim();
     final uri = detectUrl(raw);
+    final tags = parseTags(_tags.text);
+    if (raw.isEmpty && tags.isEmpty) return;
 
     await ref.read(appStoreProvider.notifier).addItem(
       chatId: widget.chat.id,
       text: uri == null ? raw : null,
       url: uri,
-      tags: parseTags(_tags.text),
+      tags: tags,
     );
     if (!mounted) return;
 
