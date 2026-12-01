@@ -3,15 +3,36 @@ enum AttachmentKind { image, video, audio, file }
 class Attachment {
   const Attachment({
     required this.id,
+    required this.blobId,
     required this.fileName,
     required this.kind,
     required this.sizeBytes,
+    this.mimeType,
   });
 
   final String id;
+  final String blobId;
   final String fileName;
   final AttachmentKind kind;
   final int sizeBytes;
+  final String? mimeType;
+}
+
+AttachmentKind attachmentKindForName(String fileName) {
+  final dot = fileName.lastIndexOf('.');
+  final extension = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
+  return switch (extension) {
+    'png' ||
+    'jpg' ||
+    'jpeg' ||
+    'gif' ||
+    'webp' ||
+    'bmp' ||
+    'heic' => AttachmentKind.image,
+    'mp4' || 'mov' || 'mkv' || 'webm' || 'avi' => AttachmentKind.video,
+    'mp3' || 'wav' || 'ogg' || 'flac' || 'm4a' => AttachmentKind.audio,
+    _ => AttachmentKind.file,
+  };
 }
 
 /// A saved record. An item may hold text, a URL, attachments, or any mix of them.

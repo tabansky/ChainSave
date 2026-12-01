@@ -1,4 +1,3 @@
-import 'package:favourites/core/capture/attachment_picker.dart';
 import 'package:favourites/core/models/item.dart';
 import 'package:flutter_test/flutter_test.dart';
 

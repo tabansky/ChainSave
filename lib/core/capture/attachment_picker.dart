@@ -6,13 +6,17 @@ import '../models/item.dart';
 class PickedAttachment {
   const PickedAttachment({
     required this.fileName,
+    required this.path,
     required this.sizeBytes,
     required this.kind,
+    this.mimeType,
   });
 
   final String fileName;
+  final String path;
   final int sizeBytes;
   final AttachmentKind kind;
+  final String? mimeType;
 }
 
 abstract class AttachmentPicker {
@@ -25,9 +29,12 @@ class FilePickerAttachmentPicker implements AttachmentPicker {
     final files = await FilePicker.pickFiles();
     final picked = <PickedAttachment>[];
     for (final file in files) {
+      final path = file.path;
+      if (path == null) continue;
       picked.add(
         PickedAttachment(
           fileName: file.name,
+          path: path,
           sizeBytes: await file.length() ?? 0,
           kind: attachmentKindForName(file.name),
         ),
@@ -35,23 +42,6 @@ class FilePickerAttachmentPicker implements AttachmentPicker {
     }
     return picked;
   }
-}
-
-AttachmentKind attachmentKindForName(String fileName) {
-  final dot = fileName.lastIndexOf('.');
-  final extension = dot < 0 ? '' : fileName.substring(dot + 1).toLowerCase();
-  return switch (extension) {
-    'png' ||
-    'jpg' ||
-    'jpeg' ||
-    'gif' ||
-    'webp' ||
-    'bmp' ||
-    'heic' => AttachmentKind.image,
-    'mp4' || 'mov' || 'mkv' || 'webm' || 'avi' => AttachmentKind.video,
-    'mp3' || 'wav' || 'ogg' || 'flac' || 'm4a' => AttachmentKind.audio,
-    _ => AttachmentKind.file,
-  };
 }
 
 final attachmentPickerProvider = Provider<AttachmentPicker>(

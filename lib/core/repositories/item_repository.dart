@@ -4,6 +4,7 @@ import '../db/app_database.dart';
 import '../ids/ids.dart';
 import '../models/item.dart';
 import '../search/search_text.dart';
+import '../storage/stored_blob.dart';
 import '../text/tags.dart';
 import '../time/hlc.dart';
 
@@ -26,8 +27,10 @@ class ItemRepository {
     String? text,
     Uri? url,
     List<String> tags = const [],
+    List<StoredBlob> attachments = const [],
   }) async {
-    final id = Ids().newId();
+    final ids = Ids();
+    final id = ids.newId();
     final nowMs = DateTime.now().millisecondsSinceEpoch;
     final hlc = clock.next().text;
     final trimmed = text?.trim();
@@ -37,15 +40,29 @@ class ItemRepository {
         .where((t) => t.isNotEmpty)
         .toSet()
         .toList();
-    if (itemText == null && url == null && normalizedTags.isEmpty) {
-      throw ArgumentError('An item needs text, a URL or a tag');
+    if (itemText == null &&
+        url == null &&
+        normalizedTags.isEmpty &&
+        attachments.isEmpty) {
+      throw ArgumentError('An item needs text, a URL, a tag or an attachment');
     }
     final searchText = buildSearchText(
       text: itemText,
       url: url?.toString(),
       domain: url?.host,
       tags: normalizedTags,
+      fileNames: [for (final blob in attachments) blob.fileName],
     );
+    final stored = [
+      for (final blob in attachments)
+        Attachment(
+          id: ids.newId(),
+          blobId: blob.id,
+          fileName: blob.fileName,
+          kind: attachmentKindForName(blob.fileName),
+          sizeBytes: blob.sizeBytes,
+        ),
+    ];
     await db.transaction(() async {
       await db.into(db.items).insert(
             ItemsCompanion.insert(
@@ -70,6 +87,35 @@ class ItemRepository {
               ),
             );
       }
+      for (var i = 0; i < attachments.length; i++) {
+        final blob = attachments[i];
+        final attachment = stored[i];
+        await db.into(db.blobs).insert(
+              BlobsCompanion.insert(
+                id: blob.id,
+                path: blob.path,
+                sizeBytes: blob.sizeBytes,
+                sha256: blob.sha256,
+                key: blob.key,
+                pinned: const Value(true),
+                originDeviceId: Value(clock.deviceId),
+                lastAccess: Value(nowMs),
+                createdAt: nowMs,
+              ),
+            );
+        await db.into(db.attachments).insert(
+              AttachmentsCompanion.insert(
+                id: attachment.id,
+                itemId: id,
+                kind: attachment.kind.name,
+                fileName: blob.fileName,
+                sizeBytes: blob.sizeBytes,
+                blobId: blob.id,
+                hlc: hlc,
+                createdAt: nowMs,
+              ),
+            );
+      }
       await db.customStatement(
         'INSERT INTO items_fts(item_id, search_text) VALUES (?, ?)',
         [id, searchText],
@@ -86,6 +132,7 @@ class ItemRepository {
       url: url?.toString(),
       domain: url?.host,
       tags: normalizedTags,
+      attachments: stored,
     );
   }
 
@@ -95,12 +142,30 @@ class ItemRepository {
       await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
         ItemsCompanion(deleted: const Value(true), updatedAt: Value(now)),
       );
+      await (db.update(db.attachments)..where((t) => t.itemId.equals(itemId)))
+          .write(AttachmentsCompanion(deleted: const Value(true)));
       await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [itemId]);
       await db.into(db.syncDirty).insertOnConflictUpdate(
             SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
           );
     });
   }
+
+  Future<Set<String>> referencedBlobIds() async {
+    final rows = await (db.selectOnly(db.attachments)
+          ..addColumns([db.attachments.blobId])
+          ..where(db.attachments.deleted.equals(false)))
+        .get();
+    return rows.map((r) => r.read(db.attachments.blobId)!).toSet();
+  }
+
+  Future<List<BlobRow>> allBlobs() => db.select(db.blobs).get();
+
+  Future<BlobRow?> blobById(String id) =>
+      (db.select(db.blobs)..where((t) => t.id.equals(id))).getSingleOrNull();
+
+  Future<void> deleteBlobRow(String id) =>
+      (db.delete(db.blobs)..where((t) => t.id.equals(id))).go();
 
   Future<List<Item>> search(String chatId, String query) async {
     final terms = query.trim().split(RegExp(r'\s+')).where((t) =>
@@ -148,6 +213,7 @@ class ItemRepository {
 
   Attachment _toAttachment(AttachmentRow row) => Attachment(
         id: row.id,
+        blobId: row.blobId,
         fileName: row.fileName,
         kind: switch (row.kind) {
           'image' => AttachmentKind.image,
@@ -156,5 +222,6 @@ class ItemRepository {
           _ => AttachmentKind.file,
         },
         sizeBytes: row.sizeBytes,
+        mimeType: row.mimeType,
       );
 }
