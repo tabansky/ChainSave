@@ -359,6 +359,7 @@ void main() {
     await tester.tap(find.text('photo.png'));
     await pumpRealAsync(tester);
     expect(opener.opened, isNotNull);
+    expect(opener.opened!.path, endsWith('.png'));
 
     addTearDown(() => dir.deleteSync(recursive: true));
   });

@@ -63,7 +63,7 @@ class AppStore extends AsyncNotifier<AppState> {
     _blobStore = await ref.watch(blobStoreProvider.future);
     _opener = ref.watch(fileOpenerProvider);
     await _blobStore.cleanupTemp();
-    await gcBlobs();
+    await gcBlobs(sweepOrphanFiles: true);
     return _load();
   }
 
@@ -91,6 +91,7 @@ class AppStore extends AsyncNotifier<AppState> {
 
   Future<void> deleteChat(String id) async {
     await _chats.delete(id);
+    await gcBlobs();
     await _refresh();
   }
 
@@ -133,13 +134,13 @@ class AppStore extends AsyncNotifier<AppState> {
     await _refresh();
   }
 
-  Future<void> openBlob(String blobId) async {
+  Future<void> openBlob(String blobId, {String? fileName}) async {
     final row = await _items.blobById(blobId);
     if (row == null) throw BlobMissingException(blobId);
     final file = await _blobStore.decryptToTemp(
       StoredBlob(
         id: row.id,
-        fileName: '',
+        fileName: fileName ?? '',
         path: row.path,
         sizeBytes: row.sizeBytes,
         sha256: row.sha256,
@@ -149,16 +150,18 @@ class AppStore extends AsyncNotifier<AppState> {
     await _opener.open(file);
   }
 
-  Future<void> gcBlobs() async {
+  Future<void> gcBlobs({bool sweepOrphanFiles = false}) async {
     final referenced = await _items.referencedBlobIds();
     final rows = await _items.allBlobs();
-    final known = rows.map((row) => row.id).toSet();
     for (final row in rows) {
       if (referenced.contains(row.id)) continue;
       await _blobStore.deleteById(row.id);
       await _items.deleteBlobRow(row.id);
     }
-    // A crash between file import and DB commit leaves a .bin with no row.
+    if (!sweepOrphanFiles) return;
+    // Only on startup: an import renames its ciphertext into place before the
+    // DB commit, so a delete-triggered sweep could race and remove it.
+    final known = rows.map((row) => row.id).toSet();
     for (final id in await _blobStore.blobIdsOnDisk()) {
       if (!known.contains(id)) await _blobStore.deleteById(id);
     }

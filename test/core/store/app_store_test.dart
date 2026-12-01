@@ -4,10 +4,12 @@ import 'package:favourites/core/capture/attachment_picker.dart';
 import 'package:favourites/core/crypto/key_manager.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/models/item.dart';
+import 'package:favourites/core/repositories/item_repository.dart';
 import 'package:favourites/core/settings/storage_limits.dart';
 import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/app_store.dart';
 import 'package:favourites/core/store/providers.dart';
+import 'package:favourites/core/time/hlc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
@@ -91,6 +93,9 @@ void main() {
     File('${blobs.path}/stale.tmp').writeAsBytesSync([2]);
 
     final app = await open();
+    expect(File('${blobs.path}/orphan.bin').existsSync(), isFalse);
+    expect(File('${blobs.path}/stale.tmp').existsSync(), isFalse);
+
     final chatId = (await container.read(appStoreProvider.future)).chats
         .firstWhere((c) => c.name == 'Development')
         .id;
@@ -98,9 +103,35 @@ void main() {
 
     await app.gcBlobs();
 
-    expect(File('${blobs.path}/orphan.bin').existsSync(), isFalse);
-    expect(File('${blobs.path}/stale.tmp').existsSync(), isFalse);
     expect(await store.blobIdsOnDisk(), hasLength(1));
     expect(await db.select(db.blobs).get(), hasLength(1));
+  });
+
+  test('disk-only blob survives GC unless the orphan sweep is requested', () async {
+    final app = await open();
+    final blobs = Directory('${dir.path}/blobs')..createSync(recursive: true);
+    final orphan = File('${blobs.path}/orphan.bin')
+      ..writeAsBytesSync([1]);
+
+    await app.gcBlobs();
+    expect(orphan.existsSync(), isTrue);
+
+    await app.gcBlobs(sweepOrphanFiles: true);
+    expect(orphan.existsSync(), isFalse);
+  });
+
+  test('deleting a chat collects its attachment blobs', () async {
+    final app = await open();
+    final chat = await app.createChat('Temp');
+    await addFile(app, chat.id);
+    final items = ItemRepository(db, HlcClock(deviceId: 'test-device'));
+    expect(await items.referencedBlobIds(), hasLength(1));
+    expect(await store.blobIdsOnDisk(), hasLength(1));
+
+    await app.deleteChat(chat.id);
+
+    expect(await items.referencedBlobIds(), isEmpty);
+    expect(await store.blobIdsOnDisk(), isEmpty);
+    expect(await db.select(db.blobs).get(), isEmpty);
   });
 }

@@ -78,6 +78,11 @@ class ChatRepository {
           .write(ChatsCompanion(deleted: const Value(true), updatedAt: Value(now)));
       await (db.update(db.items)..where((t) => t.chatId.equals(id)))
           .write(ItemsCompanion(deleted: const Value(true), updatedAt: Value(now)));
+      if (itemIds.isNotEmpty) {
+        await (db.update(db.attachments)
+              ..where((t) => t.itemId.isIn(itemIds)))
+            .write(const AttachmentsCompanion(deleted: Value(true)));
+      }
       for (final itemId in itemIds) {
         await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [itemId]);
       }

@@ -155,4 +155,20 @@ void main() {
     await store().cleanupTemp();
     expect(File('${root.path}/left.tmp').existsSync(), isFalse);
   });
+
+  test('decrypted temp keeps the extension and does not count as usage', () async {
+    final source = File('${sources.path}/photo.png')
+      ..writeAsBytesSync([1, 2, 3]);
+    final blob = await store().importFile(source: source, fileName: 'photo.png');
+    final storedBytes = await store().usageBytes();
+
+    final opened = await store().decryptToTemp(blob);
+
+    expect(opened.path, endsWith('.png'));
+    expect(opened.readAsBytesSync(), [1, 2, 3]);
+    expect(await store().usageBytes(), storedBytes);
+
+    await store().cleanupTemp();
+    expect(opened.existsSync(), isFalse);
+  });
 }

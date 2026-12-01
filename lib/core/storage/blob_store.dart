@@ -105,10 +105,12 @@ class BlobStore {
     if (!await _hasValidHeader(source)) throw BlobCorruptedException(blob.id);
     final tempDir = Directory(p.join(_root.path, 'temp'));
     await tempDir.create(recursive: true);
+    final extension = p.extension(blob.fileName);
+    final suffix = extension.isEmpty ? '.bin' : extension;
     final output = File(
       p.join(
         tempDir.path,
-        '${p.basename(blob.id)}-${DateTime.now().microsecondsSinceEpoch}.tmp',
+        '${p.basename(blob.id)}-${DateTime.now().microsecondsSinceEpoch}$suffix',
       ),
     );
     final sink = output.openWrite();
@@ -179,12 +181,15 @@ class BlobStore {
 
   Future<int> usageBytes() async {
     if (!await _root.exists()) return 0;
+    final tempDir = p.join(_root.path, 'temp');
     var total = 0;
     await for (final entity in _root.list(
       recursive: true,
       followLinks: false,
     )) {
-      if (entity is File && !entity.path.endsWith('.tmp')) {
+      if (entity is File &&
+          !entity.path.endsWith('.tmp') &&
+          !p.isWithin(tempDir, entity.path)) {
         total += await entity.length();
       }
     }
@@ -193,10 +198,13 @@ class BlobStore {
 
   Future<void> cleanupTemp() async {
     if (!await _root.exists()) return;
-    await for (final entity in _root.list(
-      recursive: true,
-      followLinks: false,
-    )) {
+    final tempDir = Directory(p.join(_root.path, 'temp'));
+    if (await tempDir.exists()) {
+      await for (final entity in tempDir.list(followLinks: false)) {
+        if (entity is File) await entity.delete();
+      }
+    }
+    await for (final entity in _root.list(followLinks: false)) {
       if (entity is File && entity.path.endsWith('.tmp')) {
         await entity.delete();
       }

@@ -75,7 +75,9 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
 
   Future<void> _openAttachment(Attachment attachment) async {
     try {
-      await ref.read(appStoreProvider.notifier).openBlob(attachment.blobId);
+      await ref
+          .read(appStoreProvider.notifier)
+          .openBlob(attachment.blobId, fileName: attachment.fileName);
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
