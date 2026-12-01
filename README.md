@@ -1,17 +1,28 @@
-# favourites
+# Favourites
 
-A new Flutter project.
+A local-first desktop app for saving notes and links into chats, organised with tags.
 
-## Getting Started
+## Status
 
-This project is a starting point for a Flutter application.
+The local core foundation is in place:
 
-A few resources to get you started if this is your first Flutter project:
+- Chats, items (notes and URLs) and tags persisted in an encrypted SQLite
+  database (sqlite3mc via Drift); the file never has a plaintext
+  `SQLite format 3` header.
+- Database key and device ID stored in the OS keyring
+  (`flutter_secure_storage`); no secrets on disk.
+- In-chat full-text search over item text, URL titles and tags (FTS5).
+- Responsive chat list / chat view with light and dark themes.
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+Not yet implemented: attachments (encrypted blob store and composer
+attach/open), settings (storage limits, theme persistence, usage display),
+link metadata fetching, and sync.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Development
+
+```bash
+flutter pub get
+flutter test
+flutter test integration_test -d linux
+flutter run -d linux
+```
