@@ -86,17 +86,21 @@ class BlobStore {
         sha256: digest.value.toString(),
         key: key.extractBytes(),
       );
-    } catch (_) {
-      await output?.close();
-      if (await temp.exists()) await temp.delete();
-      rethrow;
+    } catch (error, stack) {
+      try {
+        await output?.close();
+      } catch (_) {}
+      try {
+        if (await temp.exists()) await temp.delete();
+      } catch (_) {}
+      Error.throwWithStackTrace(error, stack);
     } finally {
       key.dispose();
     }
   }
 
   Future<File> decryptToTemp(StoredBlob blob) async {
-    final source = File(p.join(_root.path, blob.path));
+    final source = File(p.join(_root.path, p.basename(blob.path)));
     if (!await source.exists()) throw BlobMissingException(blob.id);
     if (!await _hasValidHeader(source)) throw BlobCorruptedException(blob.id);
     final tempDir = Directory(p.join(_root.path, 'temp'));
@@ -104,7 +108,7 @@ class BlobStore {
     final output = File(
       p.join(
         tempDir.path,
-        '${blob.id}-${DateTime.now().microsecondsSinceEpoch}.tmp',
+        '${p.basename(blob.id)}-${DateTime.now().microsecondsSinceEpoch}.tmp',
       ),
     );
     final sink = output.openWrite();
@@ -128,12 +132,18 @@ class BlobStore {
         throw BlobCorruptedException(blob.id);
       }
       return output;
-    } catch (error) {
-      await sink.close();
-      if (await output.exists()) await output.delete();
-      if (error is BlobCorruptedException) rethrow;
+    } catch (error, stack) {
+      try {
+        await sink.close();
+      } catch (_) {}
+      try {
+        if (await output.exists()) await output.delete();
+      } catch (_) {}
+      if (error is BlobCorruptedException) {
+        Error.throwWithStackTrace(error, stack);
+      }
       // Any decryption failure means the ciphertext was altered or truncated.
-      throw BlobCorruptedException(blob.id);
+      Error.throwWithStackTrace(BlobCorruptedException(blob.id), stack);
     } finally {
       key.dispose();
     }
@@ -152,7 +162,7 @@ class BlobStore {
   Future<void> deleteFile(StoredBlob blob) => deleteById(blob.id);
 
   Future<void> deleteById(String id) async {
-    final file = File(p.join(_root.path, '$id.bin'));
+    final file = File(p.join(_root.path, '${p.basename(id)}.bin'));
     if (await file.exists()) await file.delete();
   }
 

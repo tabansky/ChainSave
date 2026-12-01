@@ -68,7 +68,41 @@ void main() {
       store().decryptToTemp(blob),
       throwsA(isA<BlobCorruptedException>()),
     );
-    expect(Directory('${root.path}/temp').listSync(), isEmpty);
+    expect(
+      Directory(root.path)
+          .listSync(recursive: true)
+          .whereType<File>()
+          .where((file) => file.path.endsWith('.tmp')),
+      isEmpty,
+    );
+  });
+
+  test('a crafted path cannot read outside the blob root', () async {
+    final source = File('${sources.path}/secret.bin')
+      ..writeAsBytesSync([7, 8, 9]);
+    final blob = await store().importFile(
+      source: source,
+      fileName: 'secret.bin',
+    );
+    final name = 'fav_escape_${DateTime.now().microsecondsSinceEpoch}.bin';
+    final outside = File('${root.parent.path}/$name')
+      ..writeAsBytesSync(File('${root.path}/${blob.path}').readAsBytesSync());
+    addTearDown(() {
+      if (outside.existsSync()) outside.deleteSync();
+    });
+    final crafted = StoredBlob(
+      id: 'crafted',
+      fileName: blob.fileName,
+      path: '../$name',
+      sizeBytes: blob.sizeBytes,
+      sha256: blob.sha256,
+      key: blob.key,
+    );
+    await expectLater(
+      store().decryptToTemp(crafted),
+      throwsA(isA<BlobMissingException>()),
+    );
+    expect(outside.existsSync(), isTrue);
   });
 
   test('rejects a blob with a bad magic or version', () async {
