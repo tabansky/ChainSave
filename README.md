@@ -13,10 +13,14 @@ The local core foundation is in place:
   (`flutter_secure_storage`); no secrets on disk.
 - In-chat full-text search over item text, URL titles and tags (FTS5).
 - Responsive chat list / chat view with light and dark themes.
+- Encrypted file attachments: each file is encrypted with its own
+  secretstream key inside a `FAV1` container, attached and opened from the
+  composer. Blobs are collected when their item or chat is deleted, with an
+  orphan sweep at startup. Defaults are 500 MB per file and 10 GB total.
 
-Not yet implemented: attachments (encrypted blob store and composer
-attach/open), settings (storage limits, theme persistence, usage display),
-link metadata fetching, and sync.
+Not yet implemented: pin/LRU eviction and peer fetch, drag & drop and
+clipboard file paste, a settings UI for storage limits and usage, inline
+image/video previews, link metadata fetching, and sync.
 
 ## Development
 
