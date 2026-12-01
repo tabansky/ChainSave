@@ -5,11 +5,10 @@ import '../features/chats/chats_screen.dart';
 
 GoRouter createRouter() => GoRouter(
   routes: [
-    GoRoute(path: '/', builder: (context, state) => const ChatsScreen()),
     GoRoute(
-      path: '/chats/:chatId',
+      path: '/',
       builder: (context, state) =>
-          ChatsScreen(chatId: state.pathParameters['chatId']),
+          ChatsScreen(chatId: state.uri.queryParameters['chat']),
     ),
   ],
 );

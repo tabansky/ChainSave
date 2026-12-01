@@ -34,7 +34,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
     );
     if (name == null || !mounted) return;
     final chat = await ref.read(appStoreProvider.notifier).createChat(name);
-    if (mounted) context.go('/chats/${chat.id}');
+    if (mounted) context.go('/?chat=${chat.id}');
   }
 
   @override
@@ -149,7 +149,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                         lastItem: items.isEmpty ? null : items.first,
                         itemCount: items.length,
                         selected: chat.id == widget.selectedChatId,
-                        onTap: () => context.go('/chats/${chat.id}'),
+                        onTap: () => context.go('/?chat=${chat.id}'),
                       );
                     },
                   ),

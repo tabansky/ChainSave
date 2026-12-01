@@ -8,6 +8,8 @@ import 'package:favourites/core/platform/file_opener.dart';
 import 'package:favourites/core/settings/storage_limits.dart';
 import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
+import 'package:favourites/features/chats/chats_screen.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -289,6 +291,26 @@ void main() {
     expect(find.text('Learning'), findsOneWidget);
     expect(find.text('Development'), findsNWidgets(2));
     expect(find.text('#db'), findsOneWidget);
+  });
+
+  testWidgets('opening a chat keeps one page and Esc closes it', (
+    tester,
+  ) async {
+    useWideWindow(tester);
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    // A pushed page would keep a second (offstage) ChatsScreen in the tree.
+    expect(find.byType(ChatsScreen, skipOffstage: false), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('composer-input')));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Pick a chat'), findsOneWidget);
   });
 
   testWidgets('narrow layout goes back to the chat list', (tester) async {

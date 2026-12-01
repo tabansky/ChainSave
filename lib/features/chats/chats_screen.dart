@@ -1,4 +1,6 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/store/app_store.dart';
@@ -49,45 +51,55 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
     final chatId = widget.chatId;
     final chat = chatId == null ? null : data.chatById(chatId);
 
-    return Scaffold(
-      body: LayoutBuilder(
-        builder: (context, constraints) {
-          final wide = constraints.maxWidth >= ChatsScreen.wideBreakpoint;
-
-          if (wide) {
-            return Row(
-              children: [
-                SizedBox(
-                  key: const Key('sidebar-panel'),
-                  width: _sidebarWidth,
-                  child: ChatListPanel(selectedChatId: chat?.id),
-                ),
-                _SidebarDivider(
-                  onDrag: (delta) => setState(() {
-                    _sidebarWidth = (_sidebarWidth + delta).clamp(
-                      _minSidebarWidth,
-                      _maxSidebarWidth,
-                    );
-                  }),
-                ),
-                Expanded(
-                  child: chat == null
-                      ? const EmptyState(
-                          icon: Icons.forum_outlined,
-                          title: 'Pick a chat',
-                          message: 'Your saved items stay on this device.',
-                        )
-                      : ChatViewPanel(chat: chat),
-                ),
-              ],
-            );
-          }
-
-          if (chat == null) {
-            return ChatListPanel(selectedChatId: null);
-          }
-          return ChatViewPanel(chat: chat, showBack: true);
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.escape): () {
+          if (chat != null) context.go('/');
         },
+      },
+      child: Focus(
+        autofocus: true,
+        child: Scaffold(
+          body: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= ChatsScreen.wideBreakpoint;
+
+              if (wide) {
+                return Row(
+                  children: [
+                    SizedBox(
+                      key: const Key('sidebar-panel'),
+                      width: _sidebarWidth,
+                      child: ChatListPanel(selectedChatId: chat?.id),
+                    ),
+                    _SidebarDivider(
+                      onDrag: (delta) => setState(() {
+                        _sidebarWidth = (_sidebarWidth + delta).clamp(
+                          _minSidebarWidth,
+                          _maxSidebarWidth,
+                        );
+                      }),
+                    ),
+                    Expanded(
+                      child: chat == null
+                          ? const EmptyState(
+                              icon: Icons.forum_outlined,
+                              title: 'Pick a chat',
+                              message: 'Your saved items stay on this device.',
+                            )
+                          : ChatViewPanel(chat: chat),
+                    ),
+                  ],
+                );
+              }
+
+              if (chat == null) {
+                return ChatListPanel(selectedChatId: null);
+              }
+              return ChatViewPanel(chat: chat, showBack: true);
+            },
+          ),
+        ),
       ),
     );
   }
