@@ -1,22 +1,17 @@
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:favourites/core/crypto/key_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
-  testWidgets('keyring stores, reads and deletes a 32-byte key', (tester) async {
-    const storage = FlutterSecureStorage();
-    const key = 'phase0.local_db_key';
-    final value = List.generate(
-      32,
-      (i) => i.toRadixString(16).padLeft(2, '0'),
-    ).join();
-
-    await storage.write(key: key, value: value);
-    expect(await storage.read(key: key), value);
-
-    await storage.delete(key: key);
-    expect(await storage.read(key: key), isNull);
+  // Read-only after creation on purpose: the key name is the real app key and
+  // deleting it would orphan an existing encrypted database.
+  testWidgets('keyring stores one 32-byte hex key and reuses it',
+      (tester) async {
+    final manager = KeyManager(store: SecureStorageSecretStore());
+    final first = await manager.localDbKeyHex();
+    expect(first, matches(RegExp(r'^[0-9a-f]{64}$')));
+    expect(await manager.localDbKeyHex(), first);
   });
 }
