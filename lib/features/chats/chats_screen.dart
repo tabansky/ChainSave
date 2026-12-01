@@ -26,10 +26,28 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final async = ref.watch(appStoreProvider);
+    if (async.isLoading) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (async.hasError) {
+      return Scaffold(
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(
+              'Cannot open the local database.\n'
+              'Check that the OS keyring is unlocked.\n\n${async.error}',
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      );
+    }
+
+    final data = async.requireValue;
     final chatId = widget.chatId;
-    final chat = chatId == null
-        ? null
-        : ref.watch(appStoreProvider).chatById(chatId);
+    final chat = chatId == null ? null : data.chatById(chatId);
 
     return Scaffold(
       body: LayoutBuilder(

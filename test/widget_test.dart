@@ -1,28 +1,27 @@
 import 'package:favourites/app/app.dart';
-import 'package:favourites/core/capture/attachment_picker.dart';
-import 'package:favourites/core/models/item.dart';
+import 'package:favourites/core/crypto/key_manager.dart';
+import 'package:favourites/core/store/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _FakeAttachmentPicker implements AttachmentPicker {
-  @override
-  Future<List<PickedAttachment>> pickFiles() async => const [
-    PickedAttachment(
-      fileName: 'photo.png',
-      sizeBytes: 2048,
-      kind: AttachmentKind.image,
-    ),
-  ];
-}
+import 'helpers/test_database.dart';
 
 void main() {
-  Future<void> pumpApp(
-    WidgetTester tester, {
-    List<Object> overrides = const [],
-  }) async {
+  Future<void> pumpApp(WidgetTester tester) async {
+    final db = await createTestDatabase();
+    await seedWidgetData(db);
+    addTearDown(db.close);
     await tester.pumpWidget(
-      ProviderScope(overrides: overrides.cast(), child: const FavouritesApp()),
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWith((ref) async => db),
+          keyManagerProvider.overrideWithValue(
+            KeyManager(store: MemorySecretStore()),
+          ),
+        ],
+        child: const FavouritesApp(),
+      ),
     );
     await tester.pumpAndSettle();
   }
@@ -93,6 +92,27 @@ void main() {
     expect(find.text('example.org'), findsOneWidget);
   });
 
+  testWidgets('searching in a chat shows only matching items', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search in chat'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chat-search')), 'drift');
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('SQLite + Drift for the local core. Encrypt with sqlite3mc.'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byKey(const Key('chat-search')), 'zzz');
+    await tester.pumpAndSettle();
+
+    expect(find.text('No matches'), findsOneWidget);
+  });
+
   testWidgets('new chat is created and opened', (tester) async {
     await pumpApp(tester);
 
@@ -160,31 +180,5 @@ void main() {
     await tester.tap(find.byTooltip('Switch to light theme'));
     await tester.pumpAndSettle();
     expect(Theme.of(context()).brightness, Brightness.light);
-  });
-
-  testWidgets('attaching a file saves it with the item', (tester) async {
-    await pumpApp(
-      tester,
-      overrides: [
-        attachmentPickerProvider.overrideWithValue(_FakeAttachmentPicker()),
-      ],
-    );
-    await tester.tap(find.text('Development'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.byTooltip('Attach file'));
-    await tester.pumpAndSettle();
-    expect(find.text('photo.png'), findsOneWidget);
-
-    await tester.enterText(
-      find.byKey(const Key('composer-input')),
-      'Screenshot of the bug',
-    );
-    await tester.pump();
-    await tester.tap(find.byKey(const Key('composer-save')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Screenshot of the bug'), findsOneWidget);
-    expect(find.text('photo.png'), findsOneWidget);
   });
 }

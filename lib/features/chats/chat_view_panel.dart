@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/chat.dart';
+import '../../core/models/item.dart';
 import '../../core/store/app_store.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_state.dart';
@@ -23,6 +24,7 @@ class ChatViewPanel extends ConsumerStatefulWidget {
 class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
   final _search = TextEditingController();
   bool _searching = false;
+  List<Item>? _results;
 
   @override
   void didUpdateWidget(ChatViewPanel oldWidget) {
@@ -30,6 +32,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
     if (oldWidget.chat.id != widget.chat.id) {
       _search.clear();
       _searching = false;
+      _results = null;
     }
   }
 
@@ -60,27 +63,25 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
     context.go('/');
   }
 
-  Future<void> _deleteItem(Chat chat, String itemId) async {
+  Future<void> _deleteItem(String itemId) async {
     final confirmed = await confirmDelete(
       context,
       title: 'Delete item?',
       message: 'This saved item will be removed.',
     );
     if (!confirmed) return;
-    ref.read(appStoreProvider.notifier).deleteItem(chat.id, itemId);
+    ref.read(appStoreProvider.notifier).deleteItem(itemId);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final chat =
-        ref.watch(appStoreProvider).chatById(widget.chat.id) ?? widget.chat;
-    final items = ref.watch(appStoreProvider).itemsFor(chat.id);
+    final state = ref.watch(appStoreProvider).value;
+    final chat = state?.chatById(widget.chat.id) ?? widget.chat;
+    final items = state?.itemsFor(chat.id) ?? const <Item>[];
     final query = _searching ? _search.text.trim().toLowerCase() : '';
-    final visibleItems = query.isEmpty
-        ? items
-        : items.where((item) => item.searchText.contains(query)).toList();
+    final visibleItems = query.isEmpty ? items : (_results ?? const <Item>[]);
 
     return Column(
       children: [
@@ -148,7 +149,19 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
               key: const Key('chat-search'),
               controller: _search,
               autofocus: true,
-              onChanged: (_) => setState(() {}),
+              onChanged: (value) async {
+                setState(() {});
+                if (value.trim().isEmpty) {
+                  setState(() => _results = null);
+                  return;
+                }
+                final results = await ref
+                    .read(appStoreProvider.notifier)
+                    .searchItems(widget.chat.id, value.trim());
+                if (mounted && value.trim() == _search.text.trim()) {
+                  setState(() => _results = results);
+                }
+              },
               decoration: InputDecoration(
                 hintText: 'Search in this chat',
                 prefixIcon: const Icon(Icons.search, size: 20),
@@ -185,7 +198,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                     final item = visibleItems[index];
                     return ItemCard(
                       item: item,
-                      onDelete: () => _deleteItem(chat, item.id),
+                      onDelete: () => _deleteItem(item.id),
                     );
                   },
                 ),

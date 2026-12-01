@@ -2,9 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/capture/attachment_picker.dart';
+import '../../../core/capture/url_detector.dart';
 import '../../../core/models/chat.dart';
-import '../../../core/models/item.dart';
 import '../../../core/store/app_store.dart';
+import '../../../core/text/tags.dart';
 
 class Composer extends ConsumerStatefulWidget {
   const Composer({super.key, required this.chat});
@@ -43,6 +44,8 @@ class _ComposerState extends ConsumerState<Composer> {
     if (canSave != _canSave) setState(() => _canSave = canSave);
   }
 
+  // Attachments return in a later slice; keep the picker compiled for then.
+  // ignore: unused_element
   Future<void> _pickFiles() async {
     final picked = await ref.read(attachmentPickerProvider).pickFiles();
     if (!mounted || picked.isEmpty) return;
@@ -59,30 +62,17 @@ class _ComposerState extends ConsumerState<Composer> {
     });
   }
 
-  void _save() {
+  Future<void> _save() async {
     final raw = _text.text.trim();
-    final tags = _parseTags(_tags.text);
-    final uri = _asUrl(raw);
-    final attachments = <Attachment>[
-      for (var i = 0; i < _pending.length; i++)
-        Attachment(
-          id: 'att-${DateTime.now().microsecondsSinceEpoch}-$i',
-          fileName: _pending[i].fileName,
-          kind: _pending[i].kind,
-          sizeBytes: _pending[i].sizeBytes,
-        ),
-    ];
+    final uri = detectUrl(raw);
 
-    ref
-        .read(appStoreProvider.notifier)
-        .addItem(
-          chatId: widget.chat.id,
-          text: uri == null ? raw : null,
-          url: uri?.toString(),
-          domain: uri?.host,
-          tags: tags,
-          attachments: attachments,
-        );
+    await ref.read(appStoreProvider.notifier).addItem(
+      chatId: widget.chat.id,
+      text: uri == null ? raw : null,
+      url: uri,
+      tags: parseTags(_tags.text),
+    );
+    if (!mounted) return;
 
     _text.clear();
     _tags.clear();
@@ -134,11 +124,6 @@ class _ComposerState extends ConsumerState<Composer> {
           const SizedBox(height: 8),
           Row(
             children: [
-              IconButton(
-                onPressed: _pickFiles,
-                tooltip: 'Attach file',
-                icon: const Icon(Icons.attach_file, size: 20),
-              ),
               Expanded(
                 child: TextField(
                   controller: _tags,
@@ -161,25 +146,6 @@ class _ComposerState extends ConsumerState<Composer> {
         ],
       ),
     );
-  }
-
-  static List<String> _parseTags(String input) {
-    final seen = <String>{};
-    final tags = <String>[];
-    for (final token in input.split(RegExp(r'[\s,]+'))) {
-      final tag = token.replaceFirst('#', '').trim().toLowerCase();
-      if (tag.isEmpty || !seen.add(tag)) continue;
-      tags.add(tag);
-    }
-    return tags;
-  }
-
-  static Uri? _asUrl(String input) {
-    if (input.isEmpty || input.contains(RegExp(r'\s'))) return null;
-    final uri = Uri.tryParse(input);
-    if (uri == null || !uri.hasScheme || uri.host.isEmpty) return null;
-    if (uri.scheme != 'http' && uri.scheme != 'https') return null;
-    return uri;
   }
 }
 

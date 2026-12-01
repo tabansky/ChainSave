@@ -33,17 +33,17 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
       confirmLabel: 'Create',
     );
     if (name == null || !mounted) return;
-    final chat = ref.read(appStoreProvider.notifier).createChat(name);
-    context.go('/chats/${chat.id}');
+    final chat = await ref.read(appStoreProvider.notifier).createChat(name);
+    if (mounted) context.go('/chats/${chat.id}');
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final state = ref.watch(appStoreProvider);
+    final state = ref.watch(appStoreProvider).value;
     final query = _search.text.trim().toLowerCase();
-    final chats = ref.watch(sortedChatsProvider).where((chat) {
+    final chats = state?.sortedChats().where((chat) {
       return query.isEmpty || chat.name.toLowerCase().contains(query);
     }).toList();
 
@@ -128,7 +128,9 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
             ),
           ),
           Expanded(
-            child: chats.isEmpty
+            child: chats == null
+                ? const Center(child: CircularProgressIndicator())
+                : chats.isEmpty
                 ? EmptyState(
                     icon: Icons.search_off,
                     title: query.isEmpty ? 'No chats yet' : 'No chats found',
@@ -141,7 +143,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                     itemCount: chats.length,
                     itemBuilder: (context, index) {
                       final chat = chats[index];
-                      final items = state.itemsFor(chat.id);
+                      final items = state!.itemsFor(chat.id);
                       return ChatTile(
                         chat: chat,
                         lastItem: items.isEmpty ? null : items.first,
