@@ -113,6 +113,66 @@ void main() {
     expect(find.text('No matches'), findsOneWidget);
   });
 
+  testWidgets('deleting a matched item removes it from the filtered list', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('composer-input')), 'Keep me');
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('composer-save')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search in chat'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chat-search')), 'drift');
+    await tester.pumpAndSettle();
+
+    final item = find.text(
+      'SQLite + Drift for the local core. Encrypt with sqlite3mc.',
+    );
+    expect(item, findsOneWidget);
+
+    await tester.tap(find.byTooltip('Delete item'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+
+    expect(item, findsNothing);
+    expect(find.text('Keep me'), findsNothing);
+  });
+
+  testWidgets('clearing search returns the full list', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byKey(const Key('composer-input')),
+      'Second note',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('composer-save')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Search in chat'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('chat-search')), 'drift');
+    await tester.pumpAndSettle();
+    expect(find.text('Second note'), findsNothing);
+
+    await tester.tap(find.byTooltip('Clear search'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Second note'), findsOneWidget);
+    expect(
+      find.text('SQLite + Drift for the local core. Encrypt with sqlite3mc.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('new chat is created and opened', (tester) async {
     await pumpApp(tester);
 

@@ -73,10 +73,28 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
     ref.read(appStoreProvider.notifier).deleteItem(itemId);
   }
 
+  /// Re-runs the active FTS query so writes/deletes cannot leave `_results` stale.
+  Future<void> _refreshSearch() async {
+    final query = _searching ? _search.text.trim() : '';
+    if (query.isEmpty) {
+      if (_results != null) setState(() => _results = null);
+      return;
+    }
+    final results = await ref
+        .read(appStoreProvider.notifier)
+        .searchItems(widget.chat.id, query);
+    if (mounted && _searching && query == _search.text.trim()) {
+      setState(() => _results = results);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    ref.listen(appStoreProvider, (_, next) {
+      if (next.hasValue) _refreshSearch();
+    });
     final state = ref.watch(appStoreProvider).value;
     final chat = state?.chatById(widget.chat.id) ?? widget.chat;
     final items = state?.itemsFor(chat.id) ?? const <Item>[];
@@ -122,7 +140,13 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                 ),
               ),
               IconButton(
-                onPressed: () => setState(() => _searching = !_searching),
+                onPressed: () {
+                  setState(() {
+                    _searching = !_searching;
+                    if (!_searching) _results = null;
+                  });
+                  _refreshSearch();
+                },
                 tooltip: 'Search in chat',
                 isSelected: _searching,
                 icon: const Icon(Icons.search, size: 21),
@@ -149,18 +173,9 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
               key: const Key('chat-search'),
               controller: _search,
               autofocus: true,
-              onChanged: (value) async {
+              onChanged: (_) async {
                 setState(() {});
-                if (value.trim().isEmpty) {
-                  setState(() => _results = null);
-                  return;
-                }
-                final results = await ref
-                    .read(appStoreProvider.notifier)
-                    .searchItems(widget.chat.id, value.trim());
-                if (mounted && value.trim() == _search.text.trim()) {
-                  setState(() => _results = results);
-                }
+                await _refreshSearch();
               },
               decoration: InputDecoration(
                 hintText: 'Search in this chat',
@@ -169,6 +184,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                 suffixIcon: IconButton(
                   onPressed: () {
                     _search.clear();
+                    _results = null;
                     setState(() {});
                   },
                   tooltip: 'Clear search',
