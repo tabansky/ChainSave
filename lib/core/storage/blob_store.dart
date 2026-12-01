@@ -24,6 +24,8 @@ class BlobStore {
     required this._root,
     required this._limits,
     required this._sodium,
+    this._tempRoot,
+    this.tempTtl = const Duration(minutes: 5),
     Uuid? uuid,
   }) : _uuid = uuid ?? const Uuid();
 
@@ -34,7 +36,14 @@ class BlobStore {
   final Directory _root;
   final StorageLimits _limits;
   final Sodium _sodium;
+  final Directory? _tempRoot;
+
+  /// How long a decrypted file may exist before the store schedules its delete.
+  final Duration tempTtl;
   final Uuid _uuid;
+
+  Directory get _plaintextTempRoot =>
+      _tempRoot ?? Directory(p.join(_root.path, 'temp'));
 
   Future<StoredBlob> importFile({
     required File source,
@@ -102,9 +111,11 @@ class BlobStore {
   Future<File> decryptToTemp(StoredBlob blob) async {
     final source = File(p.join(_root.path, p.basename(blob.path)));
     if (!await source.exists()) throw BlobMissingException(blob.id);
-    if (!await _hasValidHeader(source)) throw BlobCorruptedException(blob.id);
-    final tempDir = Directory(p.join(_root.path, 'temp'));
+    final tempDir = _plaintextTempRoot;
     await tempDir.create(recursive: true);
+    await _chmod(tempDir.path, '700');
+    await _removeTempsFor(blob.id);
+    if (!await _hasValidHeader(source)) throw BlobCorruptedException(blob.id);
     final extension = p.extension(blob.fileName);
     final suffix = extension.isEmpty ? '.bin' : extension;
     final output = File(
@@ -113,11 +124,14 @@ class BlobStore {
         '${p.basename(blob.id)}-${DateTime.now().microsecondsSinceEpoch}$suffix',
       ),
     );
+    await output.create(recursive: true);
+    await _chmod(output.path, '600');
     final sink = output.openWrite();
     final digest = _DigestSink();
     final hash = sha256.startChunkedConversion(digest);
-    final key = SecureKey.fromList(_sodium, blob.key);
+    SecureKey? key;
     try {
+      key = SecureKey.fromList(_sodium, blob.key);
       final plain = _sodium.crypto.secretStream.pullChunked(
         cipherStream: source.openRead(magic.length + 1),
         key: key,
@@ -147,7 +161,32 @@ class BlobStore {
       // Any decryption failure means the ciphertext was altered or truncated.
       Error.throwWithStackTrace(BlobCorruptedException(blob.id), stack);
     } finally {
-      key.dispose();
+      key?.dispose();
+    }
+  }
+
+  Future<void> _removeTempsFor(String id) async {
+    final dir = _plaintextTempRoot;
+    if (!await dir.exists()) return;
+    final prefix = '${p.basename(id)}-';
+    await for (final entity in dir.list(followLinks: false)) {
+      if (entity is File && p.basename(entity.path).startsWith(prefix)) {
+        try {
+          await entity.delete();
+        } on PathNotFoundException {
+          // A concurrent cleanup already removed it.
+        }
+      }
+    }
+  }
+
+  Future<void> _chmod(String path, String mode) async {
+    if (Platform.isWindows) return;
+    try {
+      await Process.run('chmod', [mode, path]);
+    } on ProcessException {
+      // The OS temp directory is already private to the user when chmod is
+      // unavailable.
     }
   }
 
@@ -165,7 +204,11 @@ class BlobStore {
 
   Future<void> deleteById(String id) async {
     final file = File(p.join(_root.path, '${p.basename(id)}.bin'));
-    if (await file.exists()) await file.delete();
+    try {
+      if (await file.exists()) await file.delete();
+    } on PathNotFoundException {
+      // A concurrent delete already removed it.
+    }
   }
 
   Future<Set<String>> blobIdsOnDisk() async {
@@ -181,7 +224,10 @@ class BlobStore {
 
   Future<int> usageBytes() async {
     if (!await _root.exists()) return 0;
-    final tempDir = p.join(_root.path, 'temp');
+    final excluded = {
+      p.join(_root.path, 'temp'),
+      _plaintextTempRoot.path,
+    };
     var total = 0;
     await for (final entity in _root.list(
       recursive: true,
@@ -189,7 +235,7 @@ class BlobStore {
     )) {
       if (entity is File &&
           !entity.path.endsWith('.tmp') &&
-          !p.isWithin(tempDir, entity.path)) {
+          !excluded.any((dir) => p.isWithin(dir, entity.path))) {
         total += await entity.length();
       }
     }
@@ -197,16 +243,27 @@ class BlobStore {
   }
 
   Future<void> cleanupTemp() async {
-    if (!await _root.exists()) return;
-    final tempDir = Directory(p.join(_root.path, 'temp'));
-    if (await tempDir.exists()) {
-      await for (final entity in tempDir.list(followLinks: false)) {
-        if (entity is File) await entity.delete();
+    for (final path in {p.join(_root.path, 'temp'), _plaintextTempRoot.path}) {
+      final dir = Directory(path);
+      if (!await dir.exists()) continue;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is File) {
+          try {
+            await entity.delete();
+          } on PathNotFoundException {
+            // A concurrent cleanup already removed it.
+          }
+        }
       }
     }
+    if (!await _root.exists()) return;
     await for (final entity in _root.list(followLinks: false)) {
       if (entity is File && entity.path.endsWith('.tmp')) {
-        await entity.delete();
+        try {
+          await entity.delete();
+        } on PathNotFoundException {
+          // A concurrent cleanup already removed it.
+        }
       }
     }
   }

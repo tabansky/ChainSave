@@ -1,9 +1,11 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/db/open_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
 import 'package:favourites/core/repositories/item_repository.dart';
+import 'package:favourites/core/storage/stored_blob.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -70,6 +72,37 @@ void main() {
     await expectLater(
       items.add(chatId: chat.id, text: '   '),
       throwsArgumentError,
+    );
+  });
+
+  test('gcSnapshot returns references and blob rows in one call', () async {
+    final chat = await chats.create('Dev');
+    final referenced = StoredBlob(
+      id: 'blob-ref',
+      fileName: 'note.txt',
+      path: 'blob-ref.bin',
+      sizeBytes: 1,
+      sha256: 'a' * 64,
+      key: Uint8List.fromList(List.filled(32, 1)),
+    );
+    await items.add(chatId: chat.id, attachments: [referenced]);
+    await db.into(db.blobs).insert(
+          BlobsCompanion.insert(
+            id: 'blob-orphan',
+            path: 'blob-orphan.bin',
+            sizeBytes: 1,
+            sha256: 'b' * 64,
+            key: Uint8List.fromList(List.filled(32, 2)),
+            createdAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+
+    final snapshot = await items.gcSnapshot();
+
+    expect(snapshot.referenced, {'blob-ref'});
+    expect(
+      snapshot.blobs.map((blob) => blob.id),
+      containsAll(['blob-ref', 'blob-orphan']),
     );
   });
 }

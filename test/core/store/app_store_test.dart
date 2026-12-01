@@ -134,4 +134,28 @@ void main() {
     expect(await store.blobIdsOnDisk(), isEmpty);
     expect(await db.select(db.blobs).get(), isEmpty);
   });
+
+  test('addItem with an unknown chat removes the imported blob', () async {
+    final app = await open();
+    final source = File('${dir.path}/ghost.txt')..writeAsStringSync('ghost');
+
+    await expectLater(
+      app.addItem(
+        chatId: 'missing-chat',
+        text: 'ghost',
+        attachments: [
+          PickedAttachment(
+            fileName: 'ghost.txt',
+            path: source.path,
+            sizeBytes: 5,
+            kind: AttachmentKind.file,
+          ),
+        ],
+      ),
+      throwsA(anything),
+    );
+
+    expect(await store.blobIdsOnDisk(), isEmpty);
+    expect(await db.select(db.blobs).get(), isEmpty);
+  });
 }

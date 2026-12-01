@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -147,13 +148,21 @@ class AppStore extends AsyncNotifier<AppState> {
         key: row.key,
       ),
     );
+    // Deleting immediately would race the OS opener, so bound its lifetime.
+    Timer(_blobStore.tempTtl, () async {
+      try {
+        if (await file.exists()) await file.delete();
+      } catch (_) {
+        // Already gone or the directory was removed.
+      }
+    });
     await _opener.open(file);
   }
 
   Future<void> gcBlobs({bool sweepOrphanFiles = false}) async {
-    final referenced = await _items.referencedBlobIds();
-    final rows = await _items.allBlobs();
-    for (final row in rows) {
+    final snapshot = await _items.gcSnapshot();
+    final referenced = snapshot.referenced;
+    for (final row in snapshot.blobs) {
       if (referenced.contains(row.id)) continue;
       await _blobStore.deleteById(row.id);
       await _items.deleteBlobRow(row.id);
@@ -161,7 +170,7 @@ class AppStore extends AsyncNotifier<AppState> {
     if (!sweepOrphanFiles) return;
     // Only on startup: an import renames its ciphertext into place before the
     // DB commit, so a delete-triggered sweep could race and remove it.
-    final known = rows.map((row) => row.id).toSet();
+    final known = snapshot.blobs.map((row) => row.id).toSet();
     for (final id in await _blobStore.blobIdsOnDisk()) {
       if (!known.contains(id)) await _blobStore.deleteById(id);
     }

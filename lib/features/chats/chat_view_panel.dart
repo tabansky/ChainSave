@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/chat.dart';
 import '../../core/models/item.dart';
+import '../../core/storage/stored_blob.dart';
 import '../../core/store/app_store.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_state.dart';
@@ -78,10 +79,15 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
       await ref
           .read(appStoreProvider.notifier)
           .openBlob(attachment.blobId, fileName: attachment.fileName);
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+      final message = switch (error) {
+        BlobCorruptedException() => 'Attachment is corrupted',
+        BlobMissingException() => 'Attachment file is missing',
+        _ => 'Could not open attachment',
+      };
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Could not open attachment')),
+        SnackBar(content: Text(message)),
       );
     }
   }

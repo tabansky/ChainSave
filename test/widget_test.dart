@@ -64,6 +64,8 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     final blobStore = BlobStore(
       root: Directory('${dir.path}/blobs'),
+      tempRoot: Directory('${dir.path}/temps'),
+      tempTtl: const Duration(milliseconds: 1),
       limits: const StorageLimits(),
       sodium: await SodiumInit.init(),
     );

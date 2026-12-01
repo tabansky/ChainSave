@@ -11,19 +11,22 @@ void main() {
   late Sodium sodium;
   late Directory root;
   late Directory sources;
+  late Directory temps;
 
   setUpAll(() async => sodium = await SodiumInit.init());
   setUp(() {
     root = Directory.systemTemp.createTempSync('fav_blobs_');
     sources = Directory.systemTemp.createTempSync('fav_blob_sources_');
+    temps = Directory.systemTemp.createTempSync('fav_blob_temps_');
   });
   tearDown(() {
     root.deleteSync(recursive: true);
     sources.deleteSync(recursive: true);
+    temps.deleteSync(recursive: true);
   });
 
   BlobStore store([StorageLimits limits = const StorageLimits()]) =>
-      BlobStore(root: root, limits: limits, sodium: sodium);
+      BlobStore(root: root, tempRoot: temps, limits: limits, sodium: sodium);
 
   test('round-trips a file and verifies the hash', () async {
     final source = File('${sources.path}/source.bin')
@@ -75,6 +78,7 @@ void main() {
           .where((file) => file.path.endsWith('.tmp')),
       isEmpty,
     );
+    expect(temps.listSync(), isEmpty);
   });
 
   test('a crafted path cannot read outside the blob root', () async {
@@ -150,10 +154,25 @@ void main() {
     );
   });
 
-  test('removes interrupted .tmp files', () async {
+  test('removes interrupted .tmp files and decrypted temps', () async {
     File('${root.path}/left.tmp').writeAsBytesSync([1]);
+    File('${temps.path}/leftover.txt').writeAsBytesSync([2]);
     await store().cleanupTemp();
     expect(File('${root.path}/left.tmp').existsSync(), isFalse);
+    expect(temps.listSync(), isEmpty);
+  });
+
+  test('removes an older temp for the same blob before decrypting', () async {
+    final source = File('${sources.path}/note.txt')
+      ..writeAsStringSync('fresh');
+    final blob = await store().importFile(source: source, fileName: 'note.txt');
+    final stale = File('${temps.path}/${blob.id}-1.txt')
+      ..writeAsStringSync('stale');
+
+    final opened = await store().decryptToTemp(blob);
+
+    expect(stale.existsSync(), isFalse);
+    expect(opened.readAsStringSync(), 'fresh');
   });
 
   test('decrypted temp keeps the extension and does not count as usage', () async {

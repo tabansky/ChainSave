@@ -34,9 +34,11 @@ final storageLimitsProvider = Provider<StorageLimits>(
 
 final blobStoreProvider = FutureProvider<BlobStore>((ref) async {
   final dir = await getApplicationSupportDirectory();
+  final temp = await getTemporaryDirectory();
   final sodium = await SodiumInit.init();
   return BlobStore(
     root: Directory('${dir.path}/blobs'),
+    tempRoot: Directory('${temp.path}/favourites'),
     limits: ref.watch(storageLimitsProvider),
     sodium: sodium,
   );

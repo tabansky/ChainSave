@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/capture/attachment_picker.dart';
 import '../../../core/capture/url_detector.dart';
 import '../../../core/models/chat.dart';
+import '../../../core/settings/storage_limits.dart';
 import '../../../core/store/app_store.dart';
 import '../../../core/text/tags.dart';
 
@@ -75,10 +76,17 @@ class _ComposerState extends ConsumerState<Composer> {
         tags: tags,
         attachments: _pending,
       );
-    } catch (_) {
+    } catch (error) {
       if (mounted) {
+        final message = switch (error) {
+          BlobTooLargeException(:final sizeBytes, :final maxBytes) =>
+            'File is ${_formatBytes(sizeBytes)}; limit is ${_formatBytes(maxBytes)}',
+          StorageLimitException(:final maxBytes) =>
+            'Storage is full; limit is ${_formatBytes(maxBytes)}',
+          _ => 'Could not save item',
+        };
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not save item')),
+          SnackBar(content: Text(message)),
         );
       }
       return;
@@ -166,6 +174,20 @@ class _ComposerState extends ConsumerState<Composer> {
       ),
     );
   }
+}
+
+String _formatBytes(int bytes) {
+  const units = ['B', 'KB', 'MB', 'GB'];
+  var value = bytes.toDouble();
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  final text = value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1);
+  return '$text ${units[unit]}';
 }
 
 class _PendingChip extends StatelessWidget {

@@ -159,6 +159,15 @@ class ItemRepository {
     return rows.map((r) => r.read(db.attachments.blobId)!).toSet();
   }
 
+  /// Reads references and blob rows in one transaction so GC cannot observe a
+  /// blob row that a concurrent commit already references.
+  Future<({Set<String> referenced, List<BlobRow> blobs})> gcSnapshot() =>
+      db.transaction(() async {
+        final referenced = await referencedBlobIds();
+        final blobs = await allBlobs();
+        return (referenced: referenced, blobs: blobs);
+      });
+
   Future<List<BlobRow>> allBlobs() => db.select(db.blobs).get();
 
   Future<BlobRow?> blobById(String id) =>
