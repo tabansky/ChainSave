@@ -1,0 +1,78 @@
+import 'dart:io';
+
+import 'package:favourites/core/db/app_database.dart';
+import 'package:favourites/core/db/open_database.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+const _key = '000102030405060708090a0b0c0d0e0f'
+    '101112131415161718191a1b1c1d1e1f';
+
+void main() {
+  late Directory tempDir;
+
+  setUp(() => tempDir = Directory.systemTemp.createTempSync('fav_db_'));
+  tearDown(() => tempDir.deleteSync(recursive: true));
+
+  // SQLite3MultipleCiphers refuses PRAGMA key on in-memory databases, so every
+  // test uses an encrypted file.
+  Future<AppDatabase> open([String keyHex = _key]) => openEncryptedDatabase(
+        file: File('${tempDir.path}/app.db'),
+        keyHex: keyHex,
+      );
+
+  test('first open seeds spaceId and Saved chat', () async {
+    final db = await open();
+    final space = await db.select(db.spaceConfigs).getSingle();
+    expect(space.spaceId, isNotEmpty);
+    final saved = await (db.select(db.chats)
+          ..where((t) => t.isSaved.equals(true)))
+        .getSingle();
+    expect(saved.name, 'Saved');
+    await db.close();
+  });
+
+  test('reopening does not reseed', () async {
+    final first = await open();
+    final spaceId = (await first.select(first.spaceConfigs).getSingle()).spaceId;
+    await first.close();
+
+    final second = await open();
+    expect((await second.select(second.spaceConfigs).getSingle()).spaceId,
+        spaceId);
+    expect(await second.select(second.chats).get(), hasLength(1));
+    await second.close();
+  });
+
+  test('items_fts is created and searchable', () async {
+    final db = await open();
+    await db.customStatement(
+      "INSERT INTO items_fts(item_id, search_text) VALUES ('i1', 'Flutter Café')",
+    );
+    final rows = await db
+        .customSelect("SELECT item_id FROM items_fts WHERE items_fts MATCH 'cafe'")
+        .get();
+    expect(rows.single.read<String>('item_id'), 'i1');
+    await db.close();
+  });
+
+  test('wrong key does not overwrite the file', () async {
+    final file = File('${tempDir.path}/app.db');
+    final good = await openEncryptedDatabase(file: file, keyHex: _key);
+    await good.customStatement("INSERT INTO chats (id, name, name_normalized, is_saved, hlc, field_hlc, deleted, created_at, updated_at) VALUES ('x', 'X', 'x', 0, '0000000000001-000000-d', '{}', 0, 0, 0)");
+    await good.close();
+    expect(
+      String.fromCharCodes(file.readAsBytesSync().take(16)),
+      isNot('SQLite format 3\u0000'),
+    );
+
+    await expectLater(
+      openEncryptedDatabase(file: file, keyHex: 'ff' * 32),
+      throwsA(isA<DatabaseUnreadableException>()),
+    );
+    expect(file.existsSync(), isTrue);
+    final reopened = await openEncryptedDatabase(file: file, keyHex: _key);
+    final chats = await reopened.select(reopened.chats).get();
+    expect(chats.any((c) => c.id == 'x'), isTrue);
+    await reopened.close();
+  });
+}
