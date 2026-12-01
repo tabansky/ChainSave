@@ -4,10 +4,16 @@ import '../../../core/models/item.dart';
 import '../../../shared/utils/time.dart';
 
 class ItemCard extends StatelessWidget {
-  const ItemCard({super.key, required this.item, required this.onDelete});
+  const ItemCard({
+    super.key,
+    required this.item,
+    required this.onDelete,
+    this.onOpen,
+  });
 
   final Item item;
   final VoidCallback onDelete;
+  final ValueChanged<Attachment>? onOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -38,7 +44,10 @@ class ItemCard extends StatelessWidget {
               runSpacing: 6,
               children: [
                 for (final attachment in item.attachments)
-                  _AttachmentChip(attachment: attachment),
+                  _AttachmentChip(
+                    attachment: attachment,
+                    onTap: onOpen == null ? null : () => onOpen!(attachment),
+                  ),
               ],
             ),
             const SizedBox(height: 10),
@@ -151,51 +160,56 @@ class _UrlPreview extends StatelessWidget {
 }
 
 class _AttachmentChip extends StatelessWidget {
-  const _AttachmentChip({required this.attachment});
+  const _AttachmentChip({required this.attachment, this.onTap});
 
   final Attachment attachment;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            switch (attachment.kind) {
-              AttachmentKind.image => Icons.image_outlined,
-              AttachmentKind.video => Icons.videocam_outlined,
-              AttachmentKind.audio => Icons.audiotrack_outlined,
-              AttachmentKind.file => Icons.insert_drive_file_outlined,
-            },
-            size: 16,
-            color: scheme.onSurfaceVariant,
-          ),
-          const SizedBox(width: 6),
-          Flexible(
-            child: Text(
-              attachment.fileName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            formatBytes(attachment.sizeBytes),
-            style: theme.textTheme.bodySmall?.copyWith(
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              switch (attachment.kind) {
+                AttachmentKind.image => Icons.image_outlined,
+                AttachmentKind.video => Icons.videocam_outlined,
+                AttachmentKind.audio => Icons.audiotrack_outlined,
+                AttachmentKind.file => Icons.insert_drive_file_outlined,
+              },
+              size: 16,
               color: scheme.onSurfaceVariant,
             ),
-          ),
-        ],
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                attachment.fileName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              formatBytes(attachment.sizeBytes),
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

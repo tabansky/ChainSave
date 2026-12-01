@@ -21,6 +21,7 @@ class _ComposerState extends ConsumerState<Composer> {
   final _tags = TextEditingController();
   final List<PickedAttachment> _pending = [];
   bool _canSave = false;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -38,12 +39,11 @@ class _ComposerState extends ConsumerState<Composer> {
 
   void _updateCanSave() {
     final tags = parseTags(_tags.text);
-    final canSave = _text.text.trim().isNotEmpty || tags.isNotEmpty;
+    final canSave =
+        _text.text.trim().isNotEmpty || tags.isNotEmpty || _pending.isNotEmpty;
     if (canSave != _canSave) setState(() => _canSave = canSave);
   }
 
-  // Attachments return in a later slice; keep the picker compiled for then.
-  // ignore: unused_element
   Future<void> _pickFiles() async {
     final picked = await ref.read(attachmentPickerProvider).pickFiles();
     if (!mounted || picked.isEmpty) return;
@@ -64,14 +64,27 @@ class _ComposerState extends ConsumerState<Composer> {
     final raw = _text.text.trim();
     final uri = detectUrl(raw);
     final tags = parseTags(_tags.text);
-    if (raw.isEmpty && tags.isEmpty) return;
+    if (raw.isEmpty && tags.isEmpty && _pending.isEmpty) return;
 
-    await ref.read(appStoreProvider.notifier).addItem(
-      chatId: widget.chat.id,
-      text: uri == null ? raw : null,
-      url: uri,
-      tags: tags,
-    );
+    setState(() => _saving = true);
+    try {
+      await ref.read(appStoreProvider.notifier).addItem(
+        chatId: widget.chat.id,
+        text: uri == null ? raw : null,
+        url: uri,
+        tags: tags,
+        attachments: _pending,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not save item')),
+        );
+      }
+      return;
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
     if (!mounted) return;
 
     _text.clear();
@@ -135,9 +148,15 @@ class _ComposerState extends ConsumerState<Composer> {
                 ),
               ),
               const SizedBox(width: 8),
+              IconButton(
+                onPressed: _pickFiles,
+                tooltip: 'Attach file',
+                icon: const Icon(Icons.attach_file, size: 20),
+              ),
+              const SizedBox(width: 4),
               FilledButton.icon(
                 key: const Key('composer-save'),
-                onPressed: _canSave ? _save : null,
+                onPressed: _canSave && !_saving ? _save : null,
                 icon: const Icon(Icons.arrow_upward, size: 18),
                 label: const Text('Save'),
               ),

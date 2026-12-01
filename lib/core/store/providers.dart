@@ -2,10 +2,14 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:sodium/sodium.dart';
 
 import '../crypto/key_manager.dart';
 import '../db/app_database.dart';
 import '../db/open_database.dart';
+import '../platform/file_opener.dart';
+import '../settings/storage_limits.dart';
+import '../storage/blob_store.dart';
 
 final keyManagerProvider = Provider<KeyManager>(
   (ref) => KeyManager(store: SecureStorageSecretStore()),
@@ -23,3 +27,19 @@ final databaseProvider = FutureProvider<AppDatabase>((ref) async {
   });
   return db;
 });
+
+final storageLimitsProvider = Provider<StorageLimits>(
+  (_) => const StorageLimits(),
+);
+
+final blobStoreProvider = FutureProvider<BlobStore>((ref) async {
+  final dir = await getApplicationSupportDirectory();
+  final sodium = await SodiumInit.init();
+  return BlobStore(
+    root: Directory('${dir.path}/blobs'),
+    limits: ref.watch(storageLimitsProvider),
+    sodium: sodium,
+  );
+});
+
+final fileOpenerProvider = Provider<FileOpener>((_) => OsFileOpener());

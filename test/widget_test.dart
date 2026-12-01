@@ -1,17 +1,72 @@
+import 'dart:io';
+
 import 'package:favourites/app/app.dart';
+import 'package:favourites/core/capture/attachment_picker.dart';
 import 'package:favourites/core/crypto/key_manager.dart';
+import 'package:favourites/core/models/item.dart';
+import 'package:favourites/core/platform/file_opener.dart';
+import 'package:favourites/core/settings/storage_limits.dart';
+import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sodium/sodium.dart';
 
 import 'helpers/test_database.dart';
 
+class _FakeAttachmentPicker implements AttachmentPicker {
+  _FakeAttachmentPicker(this.path);
+  final String path;
+  @override
+  Future<List<PickedAttachment>> pickFiles() async => [
+        PickedAttachment(
+          fileName: 'photo.png',
+          sizeBytes: 3,
+          kind: AttachmentKind.image,
+          path: path,
+        ),
+      ];
+}
+
+class _FakeFileOpener implements FileOpener {
+  File? opened;
+  @override
+  Future<void> open(File file) async {
+    opened = file;
+  }
+}
+
 void main() {
-  Future<void> pumpApp(WidgetTester tester) async {
+  /// Real file IO (blob import/decrypt, GC) never completes inside the
+  /// fake-async test zone. Alternate real waits with pumps so the IO can
+  /// finish, then settle the frames it triggered.
+  Future<void> pumpRealAsync(WidgetTester tester) async {
+    await tester.runAsync(() async {
+      for (var i = 0; i < 100; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+        await tester.pump(const Duration(milliseconds: 16));
+        if (!tester.binding.hasScheduledFrame) break;
+      }
+    });
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> pumpApp(
+    WidgetTester tester, {
+    List<Override> overrides = const [],
+  }) async {
     final db = await createTestDatabase();
     await seedWidgetData(db);
     addTearDown(db.close);
+    final dir = Directory.systemTemp.createTempSync('fav_widget_blob_');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final blobStore = BlobStore(
+      root: Directory('${dir.path}/blobs'),
+      limits: const StorageLimits(),
+      sodium: await SodiumInit.init(),
+    );
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -19,11 +74,13 @@ void main() {
           keyManagerProvider.overrideWithValue(
             KeyManager(store: MemorySecretStore()),
           ),
+          blobStoreProvider.overrideWith((ref) async => blobStore),
+          ...overrides,
         ],
         child: const FavouritesApp(),
       ),
     );
-    await tester.pumpAndSettle();
+    await pumpRealAsync(tester);
   }
 
   void useWideWindow(WidgetTester tester) {
@@ -169,7 +226,7 @@ void main() {
     await tester.tap(find.byTooltip('Delete item'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Delete'));
-    await tester.pumpAndSettle();
+    await pumpRealAsync(tester);
 
     expect(item, findsNothing);
     expect(find.text('Keep me'), findsNothing);
@@ -271,5 +328,38 @@ void main() {
     await tester.tap(find.byTooltip('Switch to light theme'));
     await tester.pumpAndSettle();
     expect(Theme.of(context()).brightness, Brightness.light);
+  });
+
+  testWidgets('attaches a file and opens it', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('fav_widget_source_');
+    final source = File('${dir.path}/photo.png')..writeAsBytesSync([1, 2, 3]);
+    final opener = _FakeFileOpener();
+    await pumpApp(
+      tester,
+      overrides: [
+        attachmentPickerProvider.overrideWithValue(
+          _FakeAttachmentPicker(source.path),
+        ),
+        fileOpenerProvider.overrideWithValue(opener),
+      ],
+    );
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Attach file'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const Key('composer-input')),
+      'screenshot',
+    );
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('composer-save')));
+    await pumpRealAsync(tester);
+
+    expect(find.text('photo.png'), findsOneWidget);
+    await tester.tap(find.text('photo.png'));
+    await pumpRealAsync(tester);
+    expect(opener.opened, isNotNull);
+
+    addTearDown(() => dir.deleteSync(recursive: true));
   });
 }

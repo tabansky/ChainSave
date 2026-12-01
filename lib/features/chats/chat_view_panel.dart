@@ -73,6 +73,17 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
     ref.read(appStoreProvider.notifier).deleteItem(itemId);
   }
 
+  Future<void> _openAttachment(Attachment attachment) async {
+    try {
+      await ref.read(appStoreProvider.notifier).openBlob(attachment.blobId);
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not open attachment')),
+      );
+    }
+  }
+
   /// Re-runs the active FTS query so writes/deletes cannot leave `_results` stale.
   Future<void> _refreshSearch() async {
     final query = _searching ? _search.text.trim() : '';
@@ -215,6 +226,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                     return ItemCard(
                       item: item,
                       onDelete: () => _deleteItem(item.id),
+                      onOpen: (attachment) => _openAttachment(attachment),
                     );
                   },
                 ),
