@@ -32,6 +32,20 @@ class AppDatabase extends _$AppDatabase {
             'item_id UNINDEXED, search_text, '
             "tokenize='unicode61 remove_diacritics 2')",
           );
+          for (final statement in const [
+            'CREATE INDEX idx_items_chat_created '
+                'ON items (chat_id, created_at DESC)',
+            'CREATE INDEX idx_attachments_item ON attachments (item_id)',
+            'CREATE INDEX idx_item_tags_normalized '
+                'ON item_tags (tag_normalized)',
+            'CREATE INDEX idx_chats_name_normalized '
+                'ON chats (name_normalized)',
+            'CREATE INDEX idx_blobs_path ON blobs (path)',
+            'CREATE INDEX idx_blobs_pinned ON blobs (pinned)',
+            'CREATE INDEX idx_sync_dirty_type ON sync_dirty (entity_type)',
+          ]) {
+            await customStatement(statement);
+          }
           await _seed();
         },
       );

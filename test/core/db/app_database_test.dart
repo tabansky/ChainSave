@@ -55,6 +55,23 @@ void main() {
     await db.close();
   });
 
+  test('spec indexes exist', () async {
+    final db = await open();
+    final rows = await db
+        .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
+        .get();
+    expect(rows.map((r) => r.read<String>('name')), containsAll(const [
+      'idx_items_chat_created',
+      'idx_attachments_item',
+      'idx_item_tags_normalized',
+      'idx_chats_name_normalized',
+      'idx_blobs_path',
+      'idx_blobs_pinned',
+      'idx_sync_dirty_type',
+    ]));
+    await db.close();
+  });
+
   test('wrong key does not overwrite the file', () async {
     final file = File('${tempDir.path}/app.db');
     final good = await openEncryptedDatabase(file: file, keyHex: _key);
