@@ -1,0 +1,122 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../settings/app_settings.dart';
+import 'en.dart';
+import 'ro.dart';
+import 'ru.dart';
+
+/// User-visible copy for the app, one implementation per supported language.
+abstract class AppStrings {
+  const AppStrings();
+
+  String get appTitle;
+  String get favourites;
+  String get localOnly;
+  String get searchChats;
+  String get newChat;
+  String get createChatTitle;
+  String get create;
+  String get chatNameHint;
+  String get save;
+  String get cancel;
+  String get delete;
+  String get rename;
+  String get settings;
+  String get back;
+  String get searchInChat;
+  String get searchInThisChat;
+  String get clearSearch;
+  String get chatActions;
+  String get pickChat;
+  String get pickChatMessage;
+  String get noChatsYet;
+  String get noChatsFound;
+  String get createChatToStart;
+  String get tryDifferentName;
+  String get noSavedItems;
+  String get nothingSavedYet;
+  String get pasteLinkOrNote;
+  String get noMatches;
+  String get tryAnotherWordOrTag;
+  String get composerHint;
+  String get tagsHint;
+  String get attachFile;
+  String get removeAttachment;
+  String get deleteItem;
+  String get deleteItemTitle;
+  String get deleteItemMessage;
+  String get renameChat;
+  String get deleteChatTitle;
+  String get dbOpenError;
+  String get dbOpenHint;
+  String get attachmentCorrupted;
+  String get attachmentMissing;
+  String get couldNotOpenAttachment;
+  String get couldNotSaveItem;
+  String get copied;
+  String get couldNotCopy;
+  String get openLink;
+  String get copyLink;
+  String get copyText;
+  String get refreshPreview;
+  String get couldNotLoadPreview;
+  String get openLinkFailed;
+  String get settingsTitle;
+  String get appearance;
+  String get themeSystem;
+  String get themeLight;
+  String get themeDark;
+  String get language;
+  String get languageSystem;
+  String get english;
+  String get russian;
+  String get romanian;
+  String get privacy;
+  String get linkPreviews;
+  String get linkPreviewsExplain;
+  String get storage;
+  String get attachments;
+  String get maxFileSize;
+  String get yesterday;
+  String get switchToLightTheme;
+  String get switchToDarkTheme;
+  String get couldNotSaveSettings;
+
+  String itemsSaved(int count);
+  String deleteChatMessage(String name);
+  String fileTooLarge(String size, String limit);
+  String storageFull(String limit);
+  String storageUsage(String used, String limit);
+  String weekdayShort(int weekday);
+
+  static AppStrings of(BuildContext context) =>
+      Localizations.of<AppStrings>(context, AppStrings) ?? const EnStrings();
+}
+
+AppStrings stringsFor(AppLanguage language) => switch (language) {
+  AppLanguage.en => const EnStrings(),
+  AppLanguage.ru => const RuStrings(),
+  AppLanguage.ro => const RoStrings(),
+};
+
+class AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
+  const AppStringsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => AppLanguage.values.any(
+    (language) => language.code == locale.languageCode,
+  );
+
+  @override
+  Future<AppStrings> load(Locale locale) {
+    final language = AppLanguage.values.firstWhere(
+      (candidate) => candidate.code == locale.languageCode,
+      orElse: () => AppLanguage.en,
+    );
+    return SynchronousFuture<AppStrings>(stringsFor(language));
+  }
+
+  @override
+  bool shouldReload(LocalizationsDelegate<AppStrings> old) => false;
+}

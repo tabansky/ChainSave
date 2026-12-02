@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/i18n/app_strings.dart';
 import '../../../core/models/item.dart';
 import '../../../shared/utils/time.dart';
 
@@ -62,7 +63,10 @@ class ItemCard extends StatelessWidget {
                 ),
               ),
               Text(
-                formatTimestamp(item.createdAt),
+                formatTimestamp(
+                  item.createdAt,
+                  strings: AppStrings.of(context),
+                ),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),

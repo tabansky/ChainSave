@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/i18n/app_strings.dart';
 import '../../../core/models/chat.dart';
 import '../../../core/models/item.dart';
 import '../../../shared/utils/time.dart';
@@ -72,7 +73,10 @@ class ChatTile extends StatelessWidget {
                           ),
                           if (lastItem != null)
                             Text(
-                              formatTimestamp(lastItem!.createdAt),
+                              formatTimestamp(
+                                lastItem!.createdAt,
+                                strings: AppStrings.of(context),
+                              ),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
