@@ -29,6 +29,37 @@ class MissingBlobMeta extends ChangeSetException {
   MissingBlobMeta(super.message);
 }
 
+class WrongSpace extends ChangeSetException {
+  WrongSpace(super.message);
+}
+
+class SchemaVersionMismatch extends ChangeSetException {
+  SchemaVersionMismatch(super.message);
+}
+
+class UnknownSender extends ChangeSetException {
+  UnknownSender(super.message);
+}
+
+class RevokedSender extends ChangeSetException {
+  RevokedSender(super.message);
+}
+
+class BadSignature extends ChangeSetException {
+  BadSignature(super.message);
+}
+
+/// An entity or manifest delta failed AEAD, JSON or payload validation.
+class ChangeSetCorrupted extends ChangeSetException {
+  ChangeSetCorrupted(super.message);
+}
+
+/// The change set carries an HLC more than the allowed clock skew in the
+/// future; the relay retries it once the sender's clock is fixed (spec §9.5).
+class FutureHlcQuarantined extends ChangeSetException {
+  FutureHlcQuarantined(super.message);
+}
+
 /// A same-base apply produced a different state hash: corruption or a
 /// non-deterministic merge, not ordinary divergence (spec §7).
 class StateHashMismatch extends ChangeSetException {
@@ -292,10 +323,10 @@ Future<ApplyResult> _applyChangeSet(
   required DateTime now,
 }) async {
   if (changeSet.spaceId != identity.spaceId) {
-    throw ChangeSetException('Change set belongs to another space');
+    throw WrongSpace('Change set belongs to another space');
   }
   if (changeSet.schemaVersion != syncSchemaVersion) {
-    throw ChangeSetException(
+    throw SchemaVersionMismatch(
       'Unsupported schema version ${changeSet.schemaVersion}',
     );
   }
@@ -304,10 +335,10 @@ Future<ApplyResult> _applyChangeSet(
       ..where((t) => t.deviceId.equals(changeSet.senderDeviceId)),
   );
   if (sender == null) {
-    throw ChangeSetException('Unknown sender ${changeSet.senderDeviceId}');
+    throw UnknownSender('Unknown sender ${changeSet.senderDeviceId}');
   }
   if (sender.revoked) {
-    throw ChangeSetException('Sender ${changeSet.senderDeviceId} is revoked');
+    throw RevokedSender('Sender ${changeSet.senderDeviceId} is revoked');
   }
   final signPub = _tryDecodeHex(sender.signPub);
   if (signPub == null ||
@@ -316,7 +347,7 @@ Future<ApplyResult> _applyChangeSet(
         message: utf8.encode(canonicalJson(changeSet.toPayload())),
         signature: changeSet.signature,
       )) {
-    throw ChangeSetException('Change set signature is invalid');
+    throw BadSignature('Change set signature is invalid');
   }
 
   final epochKey = identity.spaceKey(changeSet.epoch);
@@ -347,11 +378,11 @@ Future<ApplyResult> _applyChangeSet(
   } on ChangeSetException {
     rethrow;
   } on Object {
-    throw ChangeSetException('Manifest delta is corrupted');
+    throw ChangeSetCorrupted('Manifest delta is corrupted');
   }
 
   if (changeSet.entities.length != delta.length) {
-    throw ChangeSetException('Entity count does not match manifest delta');
+    throw ChangeSetCorrupted('Entity count does not match manifest delta');
   }
 
   final parsed = <({ManifestEntity delta, Map<String, Object?> payload})>[];
@@ -368,32 +399,27 @@ Future<ApplyResult> _applyChangeSet(
         ),
       ) as Map<String, Object?>;
       if (decoded['type'] != entry.type) {
-        throw ChangeSetException('Entity type does not match manifest delta');
+        throw ChangeSetCorrupted(
+          'Entity type does not match manifest delta',
+        );
       }
       final payload = decoded['payload'] as Map<String, Object?>;
       if (payload['id'] != entry.id) {
-        throw ChangeSetException('Entity id does not match manifest delta');
+        throw ChangeSetCorrupted('Entity id does not match manifest delta');
       }
       parsed.add((delta: entry, payload: payload));
     }
   } on ChangeSetException {
     rethrow;
   } on Object {
-    throw ChangeSetException('Change set entities are corrupted');
+    throw ChangeSetCorrupted('Change set entities are corrupted');
   }
 
+  // Signed values are authoritative: the unsigned `deltaEntities` convenience
+  // field is never consulted for the future-HLC gate.
   for (final entity in parsed) {
     _requireNotFuture(entity.delta.hlc, now);
-    _requireNotFuture(entity.payload['hlc'] as String?, now);
-    final fieldHlc = entity.payload['fieldHlc'];
-    if (fieldHlc is Map) {
-      for (final value in fieldHlc.values) {
-        if (value is String) _requireNotFuture(value, now);
-      }
-    }
-  }
-  for (final delta in changeSet.deltaEntities) {
-    _requireNotFuture(delta.hlc, now);
+    _validatePayload(entity.delta.type, entity.payload, now);
   }
 
   final before = await buildSyncManifestInTransaction(
@@ -406,7 +432,7 @@ Future<ApplyResult> _applyChangeSet(
 
   for (final entity in parsed) {
     if (!const {'chat', 'item', 'attachment'}.contains(entity.delta.type)) {
-      throw ChangeSetException('Unknown entity type ${entity.delta.type}');
+      throw ChangeSetCorrupted('Unknown entity type ${entity.delta.type}');
     }
   }
 
@@ -491,10 +517,68 @@ ManifestEntity _manifestEntity(Map<String, Object?> json) => ManifestEntity(
   versionHash: json['versionHash'] as String,
 );
 
-void _requireNotFuture(String? value, DateTime now) {
+/// Validates every HLC carried by the signed, decrypted payload before any
+/// write. Malformed values are corruption; far-future values are quarantined.
+void _requireNotFuture(Object? value, DateTime now) {
   if (value == null) return;
-  if (isFuture(Hlc.parse(value), now)) {
-    throw ChangeSetException('HLC $value is too far in the future');
+  if (value is! String) {
+    throw ChangeSetCorrupted('HLC is not a string');
+  }
+  final hlc = _parseHlc(value);
+  if (isFuture(hlc, now)) {
+    throw FutureHlcQuarantined('HLC $value is too far in the future');
+  }
+}
+
+Hlc _parseHlc(String value) {
+  try {
+    return Hlc.parse(value);
+  } on FormatException {
+    throw ChangeSetCorrupted('Malformed HLC $value');
+  }
+}
+
+void _validatePayload(
+  String type,
+  Map<String, Object?> payload,
+  DateTime now,
+) {
+  _requireNotFuture(payload['hlc'], now);
+  final fieldHlc = payload['fieldHlc'];
+  if (fieldHlc != null) {
+    if (fieldHlc is! Map) {
+      throw ChangeSetCorrupted('fieldHlc must be an object');
+    }
+    for (final value in fieldHlc.values) {
+      _requireNotFuture(value, now);
+    }
+  }
+  if (type != 'item') return;
+
+  final rawTags = payload['tags'];
+  if (rawTags == null) return;
+  if (rawTags is! List) {
+    throw ChangeSetCorrupted('item tags must be a list');
+  }
+  final normalizedTags = <String>{};
+  for (final entry in rawTags) {
+    if (entry is! Map) {
+      throw ChangeSetCorrupted('item tag must be an object');
+    }
+    final normalized = entry['normalized'];
+    final name = entry['name'];
+    final hlc = entry['hlc'];
+    final present = entry['present'] ?? true;
+    if (normalized is! String ||
+        name is! String ||
+        hlc is! String ||
+        present is! bool) {
+      throw ChangeSetCorrupted('item tag fields are invalid');
+    }
+    if (!normalizedTags.add(normalized)) {
+      throw ChangeSetCorrupted('Duplicate item tag $normalized');
+    }
+    _requireNotFuture(hlc, now);
   }
 }
 
