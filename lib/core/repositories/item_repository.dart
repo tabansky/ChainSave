@@ -286,6 +286,70 @@ class ItemRepository {
     return Future.wait(items.map(_toItem));
   }
 
+  /// Applies fetched Open Graph metadata through the same LWW clock as every
+  /// other field. Returns whether anything actually changed.
+  Future<bool> applyLinkPreview(
+    String itemId, {
+    String? title,
+    String? description,
+  }) async {
+    return db.transaction(() async {
+      final row = await (db.select(
+        db.items,
+      )..where((t) => t.id.equals(itemId))).getSingleOrNull();
+      if (row == null || row.deleted) return false;
+      final newTitle = title ?? row.title;
+      final newDescription = description ?? row.description;
+      if (newTitle == row.title && newDescription == row.description) {
+        return false;
+      }
+      final hlc = _maxHlc(row.hlc, clock.next().text);
+      final fieldHlc = jsonDecode(row.fieldHlc) as Map<String, dynamic>;
+      fieldHlc['title'] = hlc;
+      fieldHlc['description'] = hlc;
+      final tagRows = await (db.select(
+        db.itemTags,
+      )..where((t) => t.itemId.equals(itemId) & t.present.equals(true))).get();
+      final attachmentRows = await (db.select(
+        db.attachments,
+      )..where((t) => t.itemId.equals(itemId) & t.deleted.equals(false))).get();
+      final searchText = buildSearchText(
+        text: row.itemText,
+        url: row.url,
+        title: newTitle,
+        description: newDescription,
+        domain: row.domain,
+        tags: [for (final tag in tagRows) tag.tagName],
+        fileNames: [
+          for (final attachment in attachmentRows) attachment.fileName,
+        ],
+      );
+      await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
+        ItemsCompanion(
+          title: Value(newTitle),
+          description: Value(newDescription),
+          hlc: Value(hlc),
+          fieldHlc: Value(jsonEncode(fieldHlc)),
+          searchText: Value(searchText),
+          updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
+        ),
+      );
+      await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [
+        itemId,
+      ]);
+      await db.customStatement(
+        'INSERT INTO items_fts(item_id, search_text) VALUES (?, ?)',
+        [itemId, searchText],
+      );
+      await db
+          .into(db.syncDirty)
+          .insertOnConflictUpdate(
+            SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
+          );
+      return true;
+    });
+  }
+
   Future<Item> _toItem(ItemRow row) async {
     final tagRows = await (db.select(
       db.itemTags,
@@ -293,6 +357,9 @@ class ItemRepository {
     final attachmentRows = await (db.select(
       db.attachments,
     )..where((t) => t.itemId.equals(row.id) & t.deleted.equals(false))).get();
+    final preview = await (db.select(
+      db.linkPreviews,
+    )..where((t) => t.itemId.equals(row.id))).getSingleOrNull();
     return Item(
       id: row.id,
       chatId: row.chatId,
@@ -304,6 +371,8 @@ class ItemRepository {
       domain: row.domain,
       tags: tagRows.map((t) => t.tagName).toList(),
       attachments: attachmentRows.map(_toAttachment).toList(),
+      imageBytes: preview?.image,
+      imageMimeType: preview?.mimeType,
     );
   }
 

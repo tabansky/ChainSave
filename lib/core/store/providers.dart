@@ -9,6 +9,8 @@ import '../crypto/key_manager.dart';
 import '../db/app_database.dart';
 import '../db/open_database.dart';
 import '../platform/file_opener.dart';
+import '../platform/url_opener.dart';
+import '../preview/link_preview.dart';
 import '../settings/storage_limits.dart';
 import '../storage/blob_store.dart';
 
@@ -54,3 +56,9 @@ final blobStoreProvider = FutureProvider<BlobStore>((ref) async {
 });
 
 final fileOpenerProvider = Provider<FileOpener>((_) => OsFileOpener());
+
+final linkPreviewServiceProvider = Provider<LinkPreviewService>(
+  (_) => HttpLinkPreviewService(),
+);
+
+final urlOpenerProvider = Provider<UrlOpener>((_) => OsUrlOpener());

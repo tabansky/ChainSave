@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:favourites/app/app.dart';
@@ -6,11 +7,16 @@ import 'package:favourites/core/crypto/key_manager.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/models/item.dart';
 import 'package:favourites/core/platform/file_opener.dart';
+import 'package:favourites/core/platform/url_opener.dart';
+import 'package:favourites/core/preview/link_preview.dart';
+import 'package:favourites/core/repositories/item_repository.dart';
 import 'package:favourites/core/settings/settings_repository.dart';
 import 'package:favourites/core/settings/storage_limits.dart';
 import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
+import 'package:favourites/core/time/hlc.dart';
 import 'package:favourites/features/chats/chats_screen.dart';
+import 'package:drift/drift.dart' show Value;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -42,6 +48,19 @@ class _FakeFileOpener implements FileOpener {
   }
 }
 
+class _FakeLinkPreviewService implements LinkPreviewService {
+  @override
+  Future<LinkMetadata?> fetch(Uri url) async => null;
+}
+
+class _FakeUrlOpener implements UrlOpener {
+  final opened = <Uri>[];
+  @override
+  Future<void> open(Uri url) async {
+    opened.add(url);
+  }
+}
+
 void main() {
   /// Real file IO (blob import/decrypt, GC) never completes inside the
   /// fake-async test zone. Alternate real waits with pumps so the IO can
@@ -60,9 +79,13 @@ void main() {
   Future<AppDatabase> pumpApp(
     WidgetTester tester, {
     List<Override> overrides = const [],
+    Future<void> Function(AppDatabase db)? seed,
+    LinkPreviewService? linkPreviewService,
+    UrlOpener? urlOpener,
   }) async {
     final db = await createTestDatabase();
     await seedWidgetData(db);
+    if (seed != null) await seed(db);
     addTearDown(db.close);
     final dir = Directory.systemTemp.createTempSync('fav_widget_blob_');
     addTearDown(() => dir.deleteSync(recursive: true));
@@ -81,6 +104,10 @@ void main() {
             KeyManager(store: MemorySecretStore()),
           ),
           blobStoreProvider.overrideWith((ref) async => blobStore),
+          linkPreviewServiceProvider.overrideWithValue(
+            linkPreviewService ?? _FakeLinkPreviewService(),
+          ),
+          urlOpenerProvider.overrideWithValue(urlOpener ?? _FakeUrlOpener()),
           ...overrides,
         ],
         child: const FavouritesApp(),
@@ -88,6 +115,41 @@ void main() {
     );
     await pumpRealAsync(tester);
     return db;
+  }
+
+  Future<void> seedPreviewCard(AppDatabase db, {bool enabled = true}) async {
+    final items = ItemRepository(db, HlcClock(deviceId: 'test-device'));
+    final chat = (await db.select(db.chats).get()).firstWhere(
+      (chat) => chat.name == 'Development',
+    );
+    final item = await items.add(
+      chatId: chat.id,
+      url: Uri.parse('https://example.org/a'),
+    );
+    await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
+      ItemsCompanion(
+        title: const Value('Preview title'),
+        description: const Value('Preview description'),
+      ),
+    );
+    await db
+        .into(db.linkPreviews)
+        .insert(
+          LinkPreviewsCompanion.insert(
+            itemId: item.id,
+            image: Value(
+              Uint8List.fromList(
+                base64Decode(
+                  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4'
+                  '2mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+                ),
+              ),
+            ),
+            mimeType: const Value('image/png'),
+            fetchedAt: 1,
+          ),
+        );
+    if (!enabled) await AppSettingsRepository(db).setLinkPreviews(false);
   }
 
   void useWideWindow(WidgetTester tester) {
@@ -184,7 +246,7 @@ void main() {
     await tester.tap(find.byKey(const Key('composer-save')));
     await tester.pumpAndSettle();
 
-    expect(find.text('example.org'), findsOneWidget);
+    expect(find.text('example.org'), findsWidgets);
   });
 
   testWidgets('searching in a chat shows only matching items', (tester) async {
@@ -421,5 +483,31 @@ void main() {
     expect(opener.opened!.path, endsWith('.png'));
 
     addTearDown(() => dir.deleteSync(recursive: true));
+  });
+
+  testWidgets('link card renders a thumbnail and opens the browser', (
+    tester,
+  ) async {
+    final opener = _FakeUrlOpener();
+    await pumpApp(tester, urlOpener: opener, seed: (db) => seedPreviewCard(db));
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('link-preview-image')), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('link-preview-card')));
+    await tester.pumpAndSettle();
+
+    expect(opener.opened, [Uri.parse('https://example.org/a')]);
+  });
+
+  testWidgets('a cached card stays visible when previews are off', (
+    tester,
+  ) async {
+    await pumpApp(tester, seed: (db) => seedPreviewCard(db, enabled: false));
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('link-preview-image')), findsOneWidget);
   });
 }

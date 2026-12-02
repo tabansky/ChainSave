@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/i18n/app_strings.dart';
 import '../../../core/models/item.dart';
 import '../../../shared/utils/time.dart';
+import 'link_preview_card.dart';
 
 class ItemCard extends StatelessWidget {
   const ItemCard({
@@ -37,7 +38,7 @@ class ItemCard extends StatelessWidget {
             const SizedBox(height: 10),
           ],
           if (item.url != null) ...[
-            _UrlPreview(item: item),
+            LinkPreviewCard(item: item),
             const SizedBox(height: 10),
           ],
           if (item.attachments.isNotEmpty) ...[
@@ -80,80 +81,6 @@ class ItemCard extends StatelessWidget {
                 ),
               ),
             ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UrlPreview extends StatelessWidget {
-  const _UrlPreview({required this.item});
-
-  final Item item;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final title = item.title ?? item.domain ?? item.url!;
-
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: scheme.primary.withValues(alpha: 0.12),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.public, size: 18, color: scheme.primary),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (item.description != null) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    item.description!,
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ],
-                if (item.title != null && item.domain != null) ...[
-                  const SizedBox(height: 4),
-                  Text(
-                    item.domain!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: scheme.primary,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ],
-              ],
-            ),
           ),
         ],
       ),

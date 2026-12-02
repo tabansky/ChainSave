@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull;
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/db/open_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
@@ -171,6 +171,51 @@ void main() {
   test('deleting a missing item enqueues nothing', () async {
     await items.delete('missing-item');
     expect(await _dirtyTypes(db), isEmpty);
+  });
+
+  test('link preview metadata bumps HLC, FTS and dirty state', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      url: Uri.parse('https://example.org/a'),
+    );
+    await db.delete(db.syncDirty).go(); // start clean
+    final changed = await items.applyLinkPreview(
+      item.id,
+      title: 'Preview title',
+      description: 'Preview description',
+    );
+    expect(changed, isTrue);
+    final row = await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle();
+    expect(row.title, 'Preview title');
+    expect(row.description, 'Preview description');
+    final dirty = await db.select(db.syncDirty).get();
+    expect(dirty.single.entityId, item.id);
+    final fts = await db
+        .customSelect(
+          "SELECT item_id FROM items_fts WHERE items_fts MATCH 'preview'",
+        )
+        .get();
+    expect(fts.single.read<String>('item_id'), item.id);
+    final applied = await items.all(chat.id);
+    expect(applied.single.imageBytes, isNull);
+    await db.close();
+  });
+
+  test('unchanged preview metadata does not write', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      url: Uri.parse('https://example.org/a'),
+    );
+    await items.applyLinkPreview(item.id, title: 'Same');
+    await db.delete(db.syncDirty).go();
+    final changed = await items.applyLinkPreview(item.id, title: 'Same');
+    expect(changed, isFalse);
+    expect(await db.select(db.syncDirty).get(), isEmpty);
+    await db.close();
   });
 
   test('item delete never lowers a peer tombstone stamp', () async {

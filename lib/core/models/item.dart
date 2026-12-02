@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 enum AttachmentKind { image, video, audio, file }
 
 class Attachment {
@@ -48,6 +50,8 @@ class Item {
     this.domain,
     this.tags = const [],
     this.attachments = const [],
+    this.imageBytes,
+    this.imageMimeType,
   });
 
   final String id;
@@ -60,6 +64,10 @@ class Item {
   final String? domain;
   final List<String> tags;
   final List<Attachment> attachments;
+
+  /// Cached Open Graph thumbnail, decoded from `link_previews`.
+  final Uint8List? imageBytes;
+  final String? imageMimeType;
 
   /// Denormalized text used for in-chat search, mirroring `items.search_text`.
   String get searchText => [

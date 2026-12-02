@@ -7,8 +7,11 @@ import '../capture/attachment_picker.dart';
 import '../models/chat.dart';
 import '../models/item.dart';
 import '../platform/file_opener.dart';
+import '../preview/link_preview.dart';
+import '../preview/link_preview_repository.dart';
 import '../repositories/chat_repository.dart';
 import '../repositories/item_repository.dart';
+import '../settings/settings_controller.dart';
 import '../storage/blob_store.dart';
 import '../time/hlc.dart';
 import 'providers.dart';
@@ -50,8 +53,12 @@ class AppState {
 class AppStore extends AsyncNotifier<AppState> {
   late ChatRepository _chats;
   late ItemRepository _items;
+  late LinkPreviewRepository _previews;
+  late LinkPreviewService _previewService;
   late BlobStore _blobStore;
   late FileOpener _opener;
+
+  final _previewInFlight = <String>{};
 
   @override
   Future<AppState> build() async {
@@ -61,6 +68,8 @@ class AppStore extends AsyncNotifier<AppState> {
     );
     _chats = ChatRepository(db, clock);
     _items = ItemRepository(db, clock);
+    _previews = LinkPreviewRepository(db);
+    _previewService = ref.watch(linkPreviewServiceProvider);
     _blobStore = await ref.watch(blobStoreProvider.future);
     _opener = ref.watch(fileOpenerProvider);
     await _blobStore.cleanupTemp();
@@ -91,12 +100,15 @@ class AppStore extends AsyncNotifier<AppState> {
   }
 
   Future<void> deleteChat(String id) async {
+    for (final item in state.requireValue.itemsFor(id)) {
+      await _previews.delete(item.id);
+    }
     await _chats.delete(id);
     await gcBlobs();
     await _refresh();
   }
 
-  Future<void> addItem({
+  Future<Item> addItem({
     required String chatId,
     String? text,
     Uri? url,
@@ -104,6 +116,7 @@ class AppStore extends AsyncNotifier<AppState> {
     List<PickedAttachment> attachments = const [],
   }) async {
     final stored = <StoredBlob>[];
+    late Item item;
     try {
       for (final picked in List.of(attachments)) {
         stored.add(
@@ -113,7 +126,7 @@ class AppStore extends AsyncNotifier<AppState> {
           ),
         );
       }
-      await _items.add(
+      item = await _items.add(
         chatId: chatId,
         text: text,
         url: url,
@@ -127,12 +140,59 @@ class AppStore extends AsyncNotifier<AppState> {
       rethrow;
     }
     await _refresh();
+    if (url != null) unawaited(refreshLinkPreview(item.id));
+    return item;
   }
 
   Future<void> deleteItem(String itemId) async {
+    await _previews.delete(itemId);
     await _items.delete(itemId);
     await gcBlobs();
     await _refresh();
+  }
+
+  Item? _currentItem(String itemId) {
+    final app = state.value;
+    if (app == null) return null;
+    for (final list in app.items.values) {
+      for (final item in list) {
+        if (item.id == itemId) return item;
+      }
+    }
+    return null;
+  }
+
+  /// Fetches Open Graph metadata and caches it. Returns whether it applied.
+  Future<bool> refreshLinkPreview(String itemId) async {
+    if (!_previewInFlight.add(itemId)) return false;
+    try {
+      final settings = await ref.read(settingsProvider.future);
+      if (!settings.linkPreviews) return false;
+      final item = _currentItem(itemId);
+      final url = item?.url;
+      if (url == null) return false;
+      final metadata = await _previewService.fetch(Uri.parse(url));
+      if (metadata == null) return false;
+      if (metadata.title.isNotEmpty || metadata.description != null) {
+        await _items.applyLinkPreview(
+          itemId,
+          title: metadata.title.isEmpty ? null : metadata.title,
+          description: metadata.description,
+        );
+      }
+      await _previews.upsert(
+        itemId,
+        image: metadata.imageBytes,
+        mimeType: metadata.imageMimeType,
+        fetchedAt: DateTime.now().millisecondsSinceEpoch,
+      );
+      await _refresh();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      _previewInFlight.remove(itemId);
+    }
   }
 
   Future<void> openBlob(String blobId, {String? fileName}) async {
