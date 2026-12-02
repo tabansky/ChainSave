@@ -32,22 +32,24 @@ class ChatRepository {
     final id = Ids().newId();
     final now = DateTime.now().millisecondsSinceEpoch;
     final hlc = clock.next().text;
-    await db.into(db.chats).insert(
-          ChatsCompanion.insert(
-            id: id,
-            name: trimmed,
-            nameNormalized: trimmed.toLowerCase(),
-            hlc: hlc,
-            fieldHlc: Value(jsonEncode({'name': hlc})),
-            createdAt: now,
-            updatedAt: now,
-          ),
-        );
-    await db
-        .into(db.syncDirty)
-        .insertOnConflictUpdate(
-          SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
-        );
+    await db.transaction(() async {
+      await db.into(db.chats).insert(
+            ChatsCompanion.insert(
+              id: id,
+              name: trimmed,
+              nameNormalized: trimmed.toLowerCase(),
+              hlc: hlc,
+              fieldHlc: Value(jsonEncode({'name': hlc})),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await db
+          .into(db.syncDirty)
+          .insertOnConflictUpdate(
+            SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
+          );
+    });
     return Chat(id: id, name: trimmed);
   }
 
@@ -55,22 +57,26 @@ class ChatRepository {
     final trimmed = name.trim();
     if (trimmed.isEmpty) return;
     final hlc = clock.next().text;
-    await (db.update(db.chats)
-          ..where((t) => t.id.equals(id) & t.isSaved.equals(false)))
-        .write(
-      ChatsCompanion(
-        name: Value(trimmed),
-        nameNormalized: Value(trimmed.toLowerCase()),
-        hlc: Value(hlc),
-        fieldHlc: Value(jsonEncode({'name': hlc})),
-        updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
-      ),
-    );
-    await db
-        .into(db.syncDirty)
-        .insertOnConflictUpdate(
-          SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
-        );
+    await db.transaction(() async {
+      final changed =
+          await (db.update(db.chats)
+                ..where((t) => t.id.equals(id) & t.isSaved.equals(false)))
+              .write(
+            ChatsCompanion(
+              name: Value(trimmed),
+              nameNormalized: Value(trimmed.toLowerCase()),
+              hlc: Value(hlc),
+              fieldHlc: Value(jsonEncode({'name': hlc})),
+              updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
+            ),
+          );
+      if (changed == 0) return;
+      await db
+          .into(db.syncDirty)
+          .insertOnConflictUpdate(
+            SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
+          );
+    });
   }
 
   Future<void> delete(String id) async {
@@ -78,6 +84,7 @@ class ChatRepository {
         .getSingleOrNull();
     if (chat == null || chat.isSaved) return;
     final now = DateTime.now().millisecondsSinceEpoch;
+    final hlc = clock.next().text;
     await db.transaction(() async {
       final itemIds = await (db.selectOnly(db.items)
             ..addColumns([db.items.id])
@@ -91,14 +98,26 @@ class ChatRepository {
                 ..where(db.attachments.itemId.isIn(itemIds)))
               .map((r) => r.read(db.attachments.id)!)
               .get();
-      await (db.update(db.chats)..where((t) => t.id.equals(id)))
-          .write(ChatsCompanion(deleted: const Value(true), updatedAt: Value(now)));
-      await (db.update(db.items)..where((t) => t.chatId.equals(id)))
-          .write(ItemsCompanion(deleted: const Value(true), updatedAt: Value(now)));
+      await (db.update(db.chats)..where((t) => t.id.equals(id))).write(
+        ChatsCompanion(
+          deleted: const Value(true),
+          hlc: Value(hlc),
+          updatedAt: Value(now),
+        ),
+      );
+      await (db.update(db.items)..where((t) => t.chatId.equals(id))).write(
+        ItemsCompanion(
+          deleted: const Value(true),
+          hlc: Value(hlc),
+          updatedAt: Value(now),
+        ),
+      );
       if (itemIds.isNotEmpty) {
         await (db.update(db.attachments)
               ..where((t) => t.itemId.isIn(itemIds)))
-            .write(const AttachmentsCompanion(deleted: Value(true)));
+            .write(
+          AttachmentsCompanion(deleted: const Value(true), hlc: Value(hlc)),
+        );
       }
       for (final itemId in itemIds) {
         await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [itemId]);

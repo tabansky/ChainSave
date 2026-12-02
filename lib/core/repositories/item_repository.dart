@@ -178,6 +178,7 @@ class ItemRepository {
 
   Future<void> delete(String itemId) async {
     final now = DateTime.now().millisecondsSinceEpoch;
+    final hlc = clock.next().text;
     await db.transaction(() async {
       final attachmentIds = await (db.selectOnly(db.attachments)
             ..addColumns([db.attachments.id])
@@ -185,10 +186,16 @@ class ItemRepository {
           .map((r) => r.read(db.attachments.id)!)
           .get();
       await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
-        ItemsCompanion(deleted: const Value(true), updatedAt: Value(now)),
+        ItemsCompanion(
+          deleted: const Value(true),
+          hlc: Value(hlc),
+          updatedAt: Value(now),
+        ),
       );
       await (db.update(db.attachments)..where((t) => t.itemId.equals(itemId)))
-          .write(AttachmentsCompanion(deleted: const Value(true)));
+          .write(
+        AttachmentsCompanion(deleted: const Value(true), hlc: Value(hlc)),
+      );
       await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [
         itemId,
       ]);

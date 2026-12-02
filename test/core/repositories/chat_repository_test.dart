@@ -1,14 +1,25 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/db/open_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
 import 'package:favourites/core/repositories/item_repository.dart';
+import 'package:favourites/core/storage/stored_blob.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _key = '000102030405060708090a0b0c0d0e0f'
     '101112131415161718191a1b1c1d1e1f';
+
+StoredBlob _blob() => StoredBlob(
+      id: 'blob-chat',
+      fileName: 'note.txt',
+      path: 'blob-chat.bin',
+      sizeBytes: 1,
+      sha256: 'd' * 64,
+      key: Uint8List.fromList(List.filled(32, 4)),
+    );
 
 Future<Set<String>> _dirtyTypes(AppDatabase db) async {
   final rows = await db.select(db.syncDirty).get();
@@ -59,6 +70,71 @@ void main() {
     expect(
       await _dirtyTypes(db),
       containsAll(['chat:${chat.id}', 'item:${item.id}']),
+    );
+  });
+
+  test('chat create enqueues the chat', () async {
+    final chat = await repo.create('Dev');
+    expect(await _dirtyTypes(db), contains('chat:${chat.id}'));
+  });
+
+  test('chat delete enqueues chat, item and attachment', () async {
+    final chat = await repo.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      text: 'x',
+      attachments: [_blob()],
+    );
+    final attachment = (await db.select(db.attachments).getSingle()).id;
+    await db.delete(db.syncDirty).go();
+    await repo.delete(chat.id);
+    expect(
+      await _dirtyTypes(db),
+      containsAll([
+        'chat:${chat.id}',
+        'item:${item.id}',
+        'attachment:$attachment',
+      ]),
+    );
+  });
+
+  test('chat delete bumps hlc on the chat and its children', () async {
+    final chat = await repo.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      text: 'x',
+      attachments: [_blob()],
+    );
+    final attachment = (await db.select(db.attachments).getSingle()).id;
+    final chatHlc = (await (db.select(
+      db.chats,
+    )..where((t) => t.id.equals(chat.id))).getSingle()).hlc;
+    final itemHlc = (await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle()).hlc;
+    final attachmentHlc = (await (db.select(
+      db.attachments,
+    )..where((t) => t.id.equals(attachment))).getSingle()).hlc;
+
+    await repo.delete(chat.id);
+
+    expect(
+      (await (db.select(
+        db.chats,
+      )..where((t) => t.id.equals(chat.id))).getSingle()).hlc,
+      isNot(chatHlc),
+    );
+    expect(
+      (await (db.select(
+        db.items,
+      )..where((t) => t.id.equals(item.id))).getSingle()).hlc,
+      isNot(itemHlc),
+    );
+    expect(
+      (await (db.select(
+        db.attachments,
+      )..where((t) => t.id.equals(attachment))).getSingle()).hlc,
+      isNot(attachmentHlc),
     );
   });
 }

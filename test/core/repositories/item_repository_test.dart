@@ -152,6 +152,19 @@ void main() {
     )..where((t) => t.id.equals(item.id))).getSingle();
     final fields = jsonDecode(row.fieldHlc) as Map;
     expect(fields.keys, containsAll(['text', 'url', 'domain']));
-    expect(fields.values.every((v) => v is String), isTrue);
+    expect(fields.values, everyElement(row.hlc));
+  });
+
+  test('item delete bumps its hlc', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(chatId: chat.id, text: 'x');
+    final before = (await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle()).hlc;
+    await items.delete(item.id);
+    final after = (await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle()).hlc;
+    expect(after, isNot(before));
   });
 }
