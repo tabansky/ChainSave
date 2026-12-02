@@ -82,6 +82,31 @@ void main() {
     expect(manager.localDbKeyHex(), throwsStateError);
   });
 
+  test('bytes and strings round-trip through the keyring', () async {
+    final manager = KeyManager(store: _MemoryStore());
+    await manager.writeBytes('k', [0, 1, 255]);
+    expect(await manager.readBytes('k'), [0, 1, 255]);
+    await manager.writeString('s', 'hello');
+    expect(await manager.readString('s'), 'hello');
+    await manager.deleteKey('k');
+    expect(await manager.readBytes('k'), isNull);
+  });
+
+  test('ensureBytes creates one stable key of the requested length', () async {
+    final manager = KeyManager(store: _MemoryStore());
+    final first = await manager.ensureBytes('k', 32);
+    final second = await manager.ensureBytes('k', 32);
+    expect(first, hasLength(32));
+    expect(second, first);
+    await expectLater(manager.ensureBytes('k', 16), throwsStateError);
+  });
+
+  test('rejects malformed hex already in the keyring', () async {
+    final store = _MemoryStore();
+    store.values['k'] = 'abc';
+    await expectLater(KeyManager(store: store).readBytes('k'), throwsStateError);
+  });
+
   group('SecureStorageSecretStore maps PlatformException', () {
     final store = SecureStorageSecretStore(const _ThrowingStorage());
 

@@ -87,4 +87,54 @@ class KeyManager {
     await _store.write(_deviceKey, id);
     return id;
   }
+
+  Future<List<int>?> readBytes(String key) async {
+    final hex = await _store.read(key);
+    return hex == null ? null : _decodeHex(hex);
+  }
+
+  Future<void> writeBytes(String key, List<int> value) =>
+      _store.write(key, _encodeHex(value));
+
+  Future<String?> readString(String key) => _store.read(key);
+
+  Future<void> writeString(String key, String value) =>
+      _store.write(key, value);
+
+  Future<void> deleteKey(String key) => _store.delete(key);
+
+  Future<List<int>> ensureBytes(String key, int length) async {
+    final existing = await readBytes(key);
+    if (existing != null) {
+      if (existing.length != length) {
+        throw StateError('Invalid key length in the OS keyring');
+      }
+      return existing;
+    }
+    final random = Random.secure();
+    final value = List.generate(length, (_) => random.nextInt(256));
+    await writeBytes(key, value);
+    return value;
+  }
+
+  static String _encodeHex(List<int> bytes) =>
+      bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+
+  static List<int> _decodeHex(String hex) {
+    if (hex.length.isOdd) {
+      throw StateError('Malformed hex in the OS keyring');
+    }
+    return [
+      for (var i = 0; i < hex.length; i += 2)
+        _parseByte(hex.substring(i, i + 2)),
+    ];
+  }
+
+  static int _parseByte(String hex) {
+    final byte = int.tryParse(hex, radix: 16);
+    if (byte == null || byte < 0 || byte > 0xff) {
+      throw StateError('Malformed hex in the OS keyring');
+    }
+    return byte;
+  }
 }
