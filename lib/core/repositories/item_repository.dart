@@ -15,10 +15,11 @@ class ItemRepository {
   final HlcClock clock;
 
   Future<List<Item>> all(String chatId) async {
-    final rows = await (db.select(db.items)
-          ..where((t) => t.chatId.equals(chatId) & t.deleted.equals(false))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-        .get();
+    final rows =
+        await (db.select(db.items)
+              ..where((t) => t.chatId.equals(chatId) & t.deleted.equals(false))
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+            .get();
     return Future.wait(rows.map(_toItem));
   }
 
@@ -64,7 +65,9 @@ class ItemRepository {
         ),
     ];
     await db.transaction(() async {
-      await db.into(db.items).insert(
+      await db
+          .into(db.items)
+          .insert(
             ItemsCompanion.insert(
               id: id,
               chatId: chatId,
@@ -78,7 +81,9 @@ class ItemRepository {
             ),
           );
       for (final tag in normalizedTags) {
-        await db.into(db.itemTags).insert(
+        await db
+            .into(db.itemTags)
+            .insert(
               ItemTagsCompanion.insert(
                 itemId: id,
                 tagNormalized: tag,
@@ -90,7 +95,9 @@ class ItemRepository {
       for (var i = 0; i < attachments.length; i++) {
         final blob = attachments[i];
         final attachment = stored[i];
-        await db.into(db.blobs).insert(
+        await db
+            .into(db.blobs)
+            .insert(
               BlobsCompanion.insert(
                 id: blob.id,
                 path: blob.path,
@@ -103,7 +110,20 @@ class ItemRepository {
                 createdAt: nowMs,
               ),
             );
-        await db.into(db.attachments).insert(
+        await db
+            .into(db.blobMeta)
+            .insert(
+              BlobMetaCompanion.insert(
+                id: blob.id,
+                sha256: blob.sha256,
+                sizeBytes: blob.sizeBytes,
+                key: blob.key,
+                originDeviceId: Value(clock.deviceId),
+              ),
+            );
+        await db
+            .into(db.attachments)
+            .insert(
               AttachmentsCompanion.insert(
                 id: attachment.id,
                 itemId: id,
@@ -120,9 +140,9 @@ class ItemRepository {
         'INSERT INTO items_fts(item_id, search_text) VALUES (?, ?)',
         [id, searchText],
       );
-      await db.into(db.syncDirty).insert(
-            SyncDirtyCompanion.insert(entityType: 'item', entityId: id),
-          );
+      await db
+          .into(db.syncDirty)
+          .insert(SyncDirtyCompanion.insert(entityType: 'item', entityId: id));
     });
     return Item(
       id: id,
@@ -144,18 +164,23 @@ class ItemRepository {
       );
       await (db.update(db.attachments)..where((t) => t.itemId.equals(itemId)))
           .write(AttachmentsCompanion(deleted: const Value(true)));
-      await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [itemId]);
-      await db.into(db.syncDirty).insertOnConflictUpdate(
+      await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [
+        itemId,
+      ]);
+      await db
+          .into(db.syncDirty)
+          .insertOnConflictUpdate(
             SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
           );
     });
   }
 
   Future<Set<String>> referencedBlobIds() async {
-    final rows = await (db.selectOnly(db.attachments)
-          ..addColumns([db.attachments.blobId])
-          ..where(db.attachments.deleted.equals(false)))
-        .get();
+    final rows =
+        await (db.selectOnly(db.attachments)
+              ..addColumns([db.attachments.blobId])
+              ..where(db.attachments.deleted.equals(false)))
+            .get();
     return rows.map((r) => r.read(db.attachments.blobId)!).toSet();
   }
 
@@ -177,35 +202,42 @@ class ItemRepository {
       (db.delete(db.blobs)..where((t) => t.id.equals(id))).go();
 
   Future<List<Item>> search(String chatId, String query) async {
-    final terms = query.trim().split(RegExp(r'\s+')).where((t) =>
-        RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(t));
+    final terms = query
+        .trim()
+        .split(RegExp(r'\s+'))
+        .where((t) => RegExp(r'[\p{L}\p{N}]', unicode: true).hasMatch(t));
     if (terms.isEmpty) return const [];
     final match = terms
         .map((t) => '"${t.replaceAll('"', '""')}"*')
         .join(' AND ');
-    final rows = await db.customSelect(
-      'SELECT item_id FROM items_fts WHERE items_fts MATCH ?',
-      variables: [Variable.withString(match)],
-    ).get();
+    final rows = await db
+        .customSelect(
+          'SELECT item_id FROM items_fts WHERE items_fts MATCH ?',
+          variables: [Variable.withString(match)],
+        )
+        .get();
     final ids = rows.map((r) => r.read<String>('item_id')).toList();
     if (ids.isEmpty) return const [];
-    final items = await (db.select(db.items)
-          ..where((t) =>
-              t.id.isIn(ids) &
-              t.chatId.equals(chatId) &
-              t.deleted.equals(false))
-          ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
-        .get();
+    final items =
+        await (db.select(db.items)
+              ..where(
+                (t) =>
+                    t.id.isIn(ids) &
+                    t.chatId.equals(chatId) &
+                    t.deleted.equals(false),
+              )
+              ..orderBy([(t) => OrderingTerm.desc(t.createdAt)]))
+            .get();
     return Future.wait(items.map(_toItem));
   }
 
   Future<Item> _toItem(ItemRow row) async {
-    final tagRows = await (db.select(db.itemTags)
-          ..where((t) => t.itemId.equals(row.id) & t.present.equals(true)))
-        .get();
-    final attachmentRows = await (db.select(db.attachments)
-          ..where((t) => t.itemId.equals(row.id) & t.deleted.equals(false)))
-        .get();
+    final tagRows = await (db.select(
+      db.itemTags,
+    )..where((t) => t.itemId.equals(row.id) & t.present.equals(true))).get();
+    final attachmentRows = await (db.select(
+      db.attachments,
+    )..where((t) => t.itemId.equals(row.id) & t.deleted.equals(false))).get();
     return Item(
       id: row.id,
       chatId: row.chatId,
@@ -221,16 +253,16 @@ class ItemRepository {
   }
 
   Attachment _toAttachment(AttachmentRow row) => Attachment(
-        id: row.id,
-        blobId: row.blobId,
-        fileName: row.fileName,
-        kind: switch (row.kind) {
-          'image' => AttachmentKind.image,
-          'video' => AttachmentKind.video,
-          'audio' => AttachmentKind.audio,
-          _ => AttachmentKind.file,
-        },
-        sizeBytes: row.sizeBytes,
-        mimeType: row.mimeType,
-      );
+    id: row.id,
+    blobId: row.blobId,
+    fileName: row.fileName,
+    kind: switch (row.kind) {
+      'image' => AttachmentKind.image,
+      'video' => AttachmentKind.video,
+      'audio' => AttachmentKind.audio,
+      _ => AttachmentKind.file,
+    },
+    sizeBytes: row.sizeBytes,
+    mimeType: row.mimeType,
+  );
 }

@@ -78,13 +78,19 @@ SyncEntity itemSyncEntity(ItemRow row, {List<ItemTagRow> tags = const []}) {
   );
 }
 
-SyncEntity attachmentSyncEntity(AttachmentRow row) => SyncEntity(
+SyncEntity attachmentSyncEntity(
+  AttachmentRow row, {
+  required BlobMetaRow blob,
+}) => SyncEntity(
   type: 'attachment',
   id: row.id,
   hlc: row.hlc,
   deleted: row.deleted,
   payload: {
     'blobId': row.blobId,
+    'blobKey': _hex(blob.key),
+    'blobSha256': blob.sha256,
+    'originDeviceId': blob.originDeviceId,
     'createdAt': row.createdAt,
     'deleted': row.deleted,
     'durationMs': row.durationMs,
@@ -99,6 +105,9 @@ SyncEntity attachmentSyncEntity(AttachmentRow row) => SyncEntity(
     'width': row.width,
   },
 );
+
+String _hex(List<int> bytes) =>
+    bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
 
 Map<String, Object?> _fieldHlc(String raw) {
   final decoded = jsonDecode(raw);

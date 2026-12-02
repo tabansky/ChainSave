@@ -2678,6 +2678,378 @@ class BlobsCompanion extends UpdateCompanion<BlobRow> {
   }
 }
 
+class $BlobMetaTable extends BlobMeta
+    with TableInfo<$BlobMetaTable, BlobMetaRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $BlobMetaTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sha256Meta = const VerificationMeta('sha256');
+  @override
+  late final GeneratedColumn<String> sha256 = GeneratedColumn<String>(
+    'sha256',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sizeBytesMeta = const VerificationMeta(
+    'sizeBytes',
+  );
+  @override
+  late final GeneratedColumn<int> sizeBytes = GeneratedColumn<int>(
+    'size_bytes',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<Uint8List> key = GeneratedColumn<Uint8List>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _originDeviceIdMeta = const VerificationMeta(
+    'originDeviceId',
+  );
+  @override
+  late final GeneratedColumn<String> originDeviceId = GeneratedColumn<String>(
+    'origin_device_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    sha256,
+    sizeBytes,
+    key,
+    originDeviceId,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'blob_meta';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<BlobMetaRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('sha256')) {
+      context.handle(
+        _sha256Meta,
+        sha256.isAcceptableOrUnknown(data['sha256']!, _sha256Meta),
+      );
+    } else if (isInserting) {
+      context.missing(_sha256Meta);
+    }
+    if (data.containsKey('size_bytes')) {
+      context.handle(
+        _sizeBytesMeta,
+        sizeBytes.isAcceptableOrUnknown(data['size_bytes']!, _sizeBytesMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_sizeBytesMeta);
+    }
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('origin_device_id')) {
+      context.handle(
+        _originDeviceIdMeta,
+        originDeviceId.isAcceptableOrUnknown(
+          data['origin_device_id']!,
+          _originDeviceIdMeta,
+        ),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  BlobMetaRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return BlobMetaRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      sha256: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}sha256'],
+      )!,
+      sizeBytes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}size_bytes'],
+      )!,
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}key'],
+      )!,
+      originDeviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}origin_device_id'],
+      ),
+    );
+  }
+
+  @override
+  $BlobMetaTable createAlias(String alias) {
+    return $BlobMetaTable(attachedDatabase, alias);
+  }
+}
+
+class BlobMetaRow extends DataClass implements Insertable<BlobMetaRow> {
+  final String id;
+  final String sha256;
+  final int sizeBytes;
+  final Uint8List key;
+  final String? originDeviceId;
+  const BlobMetaRow({
+    required this.id,
+    required this.sha256,
+    required this.sizeBytes,
+    required this.key,
+    this.originDeviceId,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['sha256'] = Variable<String>(sha256);
+    map['size_bytes'] = Variable<int>(sizeBytes);
+    map['key'] = Variable<Uint8List>(key);
+    if (!nullToAbsent || originDeviceId != null) {
+      map['origin_device_id'] = Variable<String>(originDeviceId);
+    }
+    return map;
+  }
+
+  BlobMetaCompanion toCompanion(bool nullToAbsent) {
+    return BlobMetaCompanion(
+      id: Value(id),
+      sha256: Value(sha256),
+      sizeBytes: Value(sizeBytes),
+      key: Value(key),
+      originDeviceId: originDeviceId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(originDeviceId),
+    );
+  }
+
+  factory BlobMetaRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return BlobMetaRow(
+      id: serializer.fromJson<String>(json['id']),
+      sha256: serializer.fromJson<String>(json['sha256']),
+      sizeBytes: serializer.fromJson<int>(json['sizeBytes']),
+      key: serializer.fromJson<Uint8List>(json['key']),
+      originDeviceId: serializer.fromJson<String?>(json['originDeviceId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'sha256': serializer.toJson<String>(sha256),
+      'sizeBytes': serializer.toJson<int>(sizeBytes),
+      'key': serializer.toJson<Uint8List>(key),
+      'originDeviceId': serializer.toJson<String?>(originDeviceId),
+    };
+  }
+
+  BlobMetaRow copyWith({
+    String? id,
+    String? sha256,
+    int? sizeBytes,
+    Uint8List? key,
+    Value<String?> originDeviceId = const Value.absent(),
+  }) => BlobMetaRow(
+    id: id ?? this.id,
+    sha256: sha256 ?? this.sha256,
+    sizeBytes: sizeBytes ?? this.sizeBytes,
+    key: key ?? this.key,
+    originDeviceId: originDeviceId.present
+        ? originDeviceId.value
+        : this.originDeviceId,
+  );
+  BlobMetaRow copyWithCompanion(BlobMetaCompanion data) {
+    return BlobMetaRow(
+      id: data.id.present ? data.id.value : this.id,
+      sha256: data.sha256.present ? data.sha256.value : this.sha256,
+      sizeBytes: data.sizeBytes.present ? data.sizeBytes.value : this.sizeBytes,
+      key: data.key.present ? data.key.value : this.key,
+      originDeviceId: data.originDeviceId.present
+          ? data.originDeviceId.value
+          : this.originDeviceId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BlobMetaRow(')
+          ..write('id: $id, ')
+          ..write('sha256: $sha256, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('key: $key, ')
+          ..write('originDeviceId: $originDeviceId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    sha256,
+    sizeBytes,
+    $driftBlobEquality.hash(key),
+    originDeviceId,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is BlobMetaRow &&
+          other.id == this.id &&
+          other.sha256 == this.sha256 &&
+          other.sizeBytes == this.sizeBytes &&
+          $driftBlobEquality.equals(other.key, this.key) &&
+          other.originDeviceId == this.originDeviceId);
+}
+
+class BlobMetaCompanion extends UpdateCompanion<BlobMetaRow> {
+  final Value<String> id;
+  final Value<String> sha256;
+  final Value<int> sizeBytes;
+  final Value<Uint8List> key;
+  final Value<String?> originDeviceId;
+  final Value<int> rowid;
+  const BlobMetaCompanion({
+    this.id = const Value.absent(),
+    this.sha256 = const Value.absent(),
+    this.sizeBytes = const Value.absent(),
+    this.key = const Value.absent(),
+    this.originDeviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  BlobMetaCompanion.insert({
+    required String id,
+    required String sha256,
+    required int sizeBytes,
+    required Uint8List key,
+    this.originDeviceId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       sha256 = Value(sha256),
+       sizeBytes = Value(sizeBytes),
+       key = Value(key);
+  static Insertable<BlobMetaRow> custom({
+    Expression<String>? id,
+    Expression<String>? sha256,
+    Expression<int>? sizeBytes,
+    Expression<Uint8List>? key,
+    Expression<String>? originDeviceId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (sha256 != null) 'sha256': sha256,
+      if (sizeBytes != null) 'size_bytes': sizeBytes,
+      if (key != null) 'key': key,
+      if (originDeviceId != null) 'origin_device_id': originDeviceId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  BlobMetaCompanion copyWith({
+    Value<String>? id,
+    Value<String>? sha256,
+    Value<int>? sizeBytes,
+    Value<Uint8List>? key,
+    Value<String?>? originDeviceId,
+    Value<int>? rowid,
+  }) {
+    return BlobMetaCompanion(
+      id: id ?? this.id,
+      sha256: sha256 ?? this.sha256,
+      sizeBytes: sizeBytes ?? this.sizeBytes,
+      key: key ?? this.key,
+      originDeviceId: originDeviceId ?? this.originDeviceId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (sha256.present) {
+      map['sha256'] = Variable<String>(sha256.value);
+    }
+    if (sizeBytes.present) {
+      map['size_bytes'] = Variable<int>(sizeBytes.value);
+    }
+    if (key.present) {
+      map['key'] = Variable<Uint8List>(key.value);
+    }
+    if (originDeviceId.present) {
+      map['origin_device_id'] = Variable<String>(originDeviceId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('BlobMetaCompanion(')
+          ..write('id: $id, ')
+          ..write('sha256: $sha256, ')
+          ..write('sizeBytes: $sizeBytes, ')
+          ..write('key: $key, ')
+          ..write('originDeviceId: $originDeviceId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $ItemTagsTable extends ItemTags
     with TableInfo<$ItemTagsTable, ItemTagRow> {
   @override
@@ -4592,6 +4964,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $ItemsTable items = $ItemsTable(this);
   late final $AttachmentsTable attachments = $AttachmentsTable(this);
   late final $BlobsTable blobs = $BlobsTable(this);
+  late final $BlobMetaTable blobMeta = $BlobMetaTable(this);
   late final $ItemTagsTable itemTags = $ItemTagsTable(this);
   late final $SpaceConfigsTable spaceConfigs = $SpaceConfigsTable(this);
   late final $RelayCursorsTable relayCursors = $RelayCursorsTable(this);
@@ -4606,6 +4979,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     items,
     attachments,
     blobs,
+    blobMeta,
     itemTags,
     spaceConfigs,
     relayCursors,
@@ -6420,6 +6794,212 @@ typedef $$BlobsTableProcessedTableManager =
       BlobRow,
       PrefetchHooks Function()
     >;
+typedef $$BlobMetaTableCreateCompanionBuilder = BlobMetaCompanion Function({
+  required String id,
+  required String sha256,
+  required int sizeBytes,
+  required Uint8List key,
+  Value<String?> originDeviceId,
+  Value<int> rowid,
+});
+typedef $$BlobMetaTableUpdateCompanionBuilder = BlobMetaCompanion Function({
+  Value<String> id,
+  Value<String> sha256,
+  Value<int> sizeBytes,
+  Value<Uint8List> key,
+  Value<String?> originDeviceId,
+  Value<int> rowid,
+});
+
+class $$BlobMetaTableFilterComposer
+    extends Composer<_$AppDatabase, $BlobMetaTable> {
+  $$BlobMetaTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get originDeviceId => $composableBuilder(
+    column: $table.originDeviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$BlobMetaTableOrderingComposer
+    extends Composer<_$AppDatabase, $BlobMetaTable> {
+  $$BlobMetaTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get sha256 => $composableBuilder(
+    column: $table.sha256,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get sizeBytes => $composableBuilder(
+    column: $table.sizeBytes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get originDeviceId => $composableBuilder(
+    column: $table.originDeviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$BlobMetaTableAnnotationComposer
+    extends Composer<_$AppDatabase, $BlobMetaTable> {
+  $$BlobMetaTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get sha256 =>
+      $composableBuilder(column: $table.sha256, builder: (column) => column);
+
+  GeneratedColumn<int> get sizeBytes =>
+      $composableBuilder(column: $table.sizeBytes, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get originDeviceId => $composableBuilder(
+    column: $table.originDeviceId,
+    builder: (column) => column,
+  );
+}
+
+class $$BlobMetaTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $BlobMetaTable,
+          BlobMetaRow,
+          $$BlobMetaTableFilterComposer,
+          $$BlobMetaTableOrderingComposer,
+          $$BlobMetaTableAnnotationComposer,
+          $$BlobMetaTableCreateCompanionBuilder,
+          $$BlobMetaTableUpdateCompanionBuilder,
+          (
+            BlobMetaRow,
+            BaseReferences<_$AppDatabase, $BlobMetaTable, BlobMetaRow>,
+          ),
+          BlobMetaRow,
+          PrefetchHooks Function()
+        > {
+  $$BlobMetaTableTableManager(_$AppDatabase db, $BlobMetaTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$BlobMetaTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$BlobMetaTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$BlobMetaTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> sha256 = const Value.absent(),
+                Value<int> sizeBytes = const Value.absent(),
+                Value<Uint8List> key = const Value.absent(),
+                Value<String?> originDeviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BlobMetaCompanion(
+                id: id,
+                sha256: sha256,
+                sizeBytes: sizeBytes,
+                key: key,
+                originDeviceId: originDeviceId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String sha256,
+                required int sizeBytes,
+                required Uint8List key,
+                Value<String?> originDeviceId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => BlobMetaCompanion.insert(
+                id: id,
+                sha256: sha256,
+                sizeBytes: sizeBytes,
+                key: key,
+                originDeviceId: originDeviceId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$BlobMetaTable, BlobMetaRow>(table),
+                  BaseReferences<_$AppDatabase, $BlobMetaTable, BlobMetaRow>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$BlobMetaTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $BlobMetaTable,
+      BlobMetaRow,
+      $$BlobMetaTableFilterComposer,
+      $$BlobMetaTableOrderingComposer,
+      $$BlobMetaTableAnnotationComposer,
+      $$BlobMetaTableCreateCompanionBuilder,
+      $$BlobMetaTableUpdateCompanionBuilder,
+      (BlobMetaRow, BaseReferences<_$AppDatabase, $BlobMetaTable, BlobMetaRow>),
+      BlobMetaRow,
+      PrefetchHooks Function()
+    >;
 typedef $$ItemTagsTableCreateCompanionBuilder = ItemTagsCompanion Function({
   required String itemId,
   required String tagNormalized,
@@ -7607,6 +8187,8 @@ class $AppDatabaseManager {
       $$AttachmentsTableTableManager(_db, _db.attachments);
   $$BlobsTableTableManager get blobs =>
       $$BlobsTableTableManager(_db, _db.blobs);
+  $$BlobMetaTableTableManager get blobMeta =>
+      $$BlobMetaTableTableManager(_db, _db.blobMeta);
   $$ItemTagsTableTableManager get itemTags =>
       $$ItemTagsTableTableManager(_db, _db.itemTags);
   $$SpaceConfigsTableTableManager get spaceConfigs =>

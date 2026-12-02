@@ -8,6 +8,7 @@ void main() {
 
   test('preserves array order and emits UTF-8 characters literally', () {
     expect(canonicalJson(['é', 'a']), '["é","a"]');
+    expect(canonicalJson({'text': 'Привет 😀'}), '{"text":"Привет 😀"}');
     expect(
       canonicalJson({'text': 'line\n"quoted"'}),
       '{"text":"line\\n\\"quoted\\""}',
@@ -28,6 +29,10 @@ void main() {
       throwsA(isA<CanonicalJsonException>()),
     );
     expect(
+      () => canonicalJson(double.infinity),
+      throwsA(isA<CanonicalJsonException>()),
+    );
+    expect(
       () => canonicalJson(DateTime(2026)),
       throwsA(isA<CanonicalJsonException>()),
     );
@@ -40,6 +45,10 @@ void main() {
     );
     expect(
       () => canonicalJson(-9007199254740992),
+      throwsA(isA<CanonicalJsonException>()),
+    );
+    expect(
+      () => canonicalJson(-9223372036854775807 - 1),
       throwsA(isA<CanonicalJsonException>()),
     );
   });

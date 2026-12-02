@@ -6,52 +6,65 @@ import 'tables.dart';
 
 part 'app_database.g.dart';
 
-@DriftDatabase(tables: [
-  Chats,
-  Items,
-  Attachments,
-  Blobs,
-  ItemTags,
-  SpaceConfigs,
-  RelayCursors,
-  DevicesCache,
-  SyncDirty,
-])
+@DriftDatabase(
+  tables: [
+    Chats,
+    Items,
+    Attachments,
+    Blobs,
+    BlobMeta,
+    ItemTags,
+    SpaceConfigs,
+    RelayCursors,
+    DevicesCache,
+    SyncDirty,
+  ],
+)
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        beforeOpen: (details) async {
-          await customStatement('PRAGMA foreign_keys = ON');
-        },
-        onCreate: (m) async {
-          await m.createAll();
-          await customStatement(
-            'CREATE VIRTUAL TABLE items_fts USING fts5('
-            'item_id UNINDEXED, search_text, '
-            "tokenize='unicode61 remove_diacritics 2')",
-          );
-          for (final statement in const [
-            'CREATE INDEX idx_items_chat_created '
-                'ON items (chat_id, created_at DESC)',
-            'CREATE INDEX idx_attachments_item ON attachments (item_id)',
-            'CREATE INDEX idx_item_tags_normalized '
-                'ON item_tags (tag_normalized)',
-            'CREATE INDEX idx_chats_name_normalized '
-                'ON chats (name_normalized)',
-            'CREATE INDEX idx_blobs_path ON blobs (path)',
-            'CREATE INDEX idx_blobs_pinned ON blobs (pinned)',
-            'CREATE INDEX idx_sync_dirty_type ON sync_dirty (entity_type)',
-          ]) {
-            await customStatement(statement);
-          }
-          await _seed();
-        },
+    beforeOpen: (details) async {
+      await customStatement('PRAGMA foreign_keys = ON');
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.createTable(blobMeta);
+        await customStatement(
+          'INSERT OR IGNORE INTO blob_meta '
+          '(id, sha256, size_bytes, key, origin_device_id) '
+          'SELECT id, sha256, size_bytes, key, origin_device_id FROM blobs',
+        );
+      }
+    },
+    onCreate: (m) async {
+      await m.createAll();
+      await customStatement(
+        'CREATE VIRTUAL TABLE items_fts USING fts5('
+        'item_id UNINDEXED, search_text, '
+        "tokenize='unicode61 remove_diacritics 2')",
       );
+      for (final statement in const [
+        'CREATE INDEX idx_items_chat_created '
+            'ON items (chat_id, created_at DESC)',
+        'CREATE INDEX idx_attachments_item ON attachments (item_id)',
+        'CREATE INDEX idx_item_tags_normalized '
+            'ON item_tags (tag_normalized)',
+        'CREATE INDEX idx_chats_name_normalized '
+            'ON chats (name_normalized)',
+        'CREATE INDEX idx_blobs_path ON blobs (path)',
+        'CREATE INDEX idx_blobs_pinned ON blobs (pinned)',
+        'CREATE INDEX idx_sync_dirty_type ON sync_dirty (entity_type)',
+      ]) {
+        await customStatement(statement);
+      }
+      await _seed();
+    },
+  );
 
   Future<void> _seed() async {
     final existing = await select(spaceConfigs).getSingleOrNull();

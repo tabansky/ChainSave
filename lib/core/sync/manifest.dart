@@ -80,12 +80,13 @@ Future<SyncManifest> buildSyncManifest(
   final items = await db.select(db.items).get();
   final attachments = await db.select(db.attachments).get();
   final tags = await db.select(db.itemTags).get();
-  final blobs = await db.select(db.blobs).get();
+  final blobMeta = await db.select(db.blobMeta).get();
 
   final tagsByItem = <String, List<ItemTagRow>>{};
   for (final tag in tags) {
     (tagsByItem[tag.itemId] ??= []).add(tag);
   }
+  final blobsById = {for (final row in blobMeta) row.id: row};
 
   final entities =
       <ManifestEntity>[
@@ -96,15 +97,34 @@ Future<SyncManifest> buildSyncManifest(
             spaceHashKey,
           ),
         for (final row in attachments)
-          _entry(attachmentSyncEntity(row), spaceHashKey),
+          _entry(
+            attachmentSyncEntity(
+              row,
+              blob:
+                  blobsById[row.blobId] ??
+                  (throw StateError(
+                    'Attachment ${row.id} has no blob metadata for '
+                    '${row.blobId}',
+                  )),
+            ),
+            spaceHashKey,
+          ),
       ]..sort((a, b) {
         final byType = a.type.compareTo(b.type);
         return byType != 0 ? byType : a.id.compareTo(b.id);
       });
 
+  // Canonical blob refs come from blob metadata, not the local download
+  // cache: a device that has not fetched the bytes must produce the same
+  // state hash. A deleted attachment no longer contributes its blob.
+  final liveBlobIds = {
+    for (final row in attachments)
+      if (!row.deleted) row.blobId,
+  };
   final manifestBlobs = [
-    for (final row in blobs)
-      ManifestBlob(id: row.id, hash: row.sha256, size: row.sizeBytes),
+    for (final row in blobMeta)
+      if (liveBlobIds.contains(row.id))
+        ManifestBlob(id: row.id, hash: row.sha256, size: row.sizeBytes),
   ]..sort((a, b) => a.id.compareTo(b.id));
 
   return SyncManifest(

@@ -81,6 +81,40 @@ void main() {
     );
   });
 
+  test('the state hash ignores the local blob download cache', () async {
+    final chat = await chats.create('Dev');
+    await items.add(
+      chatId: chat.id,
+      text: 'file',
+      attachments: [
+        StoredBlob(
+          id: 'blob-cache',
+          fileName: 'a.pdf',
+          path: 'blob-cache.bin',
+          sizeBytes: 1,
+          sha256: 'ef' * 32,
+          key: Uint8List.fromList(List.filled(32, 3)),
+        ),
+      ],
+    );
+    final before = await buildSyncManifest(
+      db,
+      spaceId: 'space',
+      spaceHashKey: key,
+    );
+
+    await (db.delete(db.blobs)..where((t) => t.id.equals('blob-cache'))).go();
+
+    final after = await buildSyncManifest(
+      db,
+      spaceId: 'space',
+      spaceHashKey: key,
+    );
+
+    expect(after.blobs.single.id, 'blob-cache');
+    expect(after.stateHash(key), before.stateHash(key));
+  });
+
   test('tombstones stay in the manifest', () async {
     final chat = await chats.create('Dev');
     final item = await items.add(
@@ -113,13 +147,54 @@ void main() {
       manifest.entities.singleWhere((e) => e.type == 'attachment').deleted,
       isTrue,
     );
+    expect(manifest.blobs, isEmpty);
   });
 
   test('entities and blobs are sorted deterministically', () async {
     final one = await chats.create('One');
     final two = await chats.create('Two');
-    await items.add(chatId: one.id, text: 'x');
-    await items.add(chatId: two.id, text: 'y');
+    await items.add(
+      chatId: one.id,
+      text: 'x',
+      attachments: [
+        StoredBlob(
+          id: 'blob-z',
+          fileName: 'z.bin',
+          path: 'blob-z.bin',
+          sizeBytes: 1,
+          sha256: 'aa' * 32,
+          key: Uint8List.fromList(List.filled(32, 4)),
+        ),
+      ],
+    );
+    await items.add(
+      chatId: two.id,
+      text: 'y',
+      attachments: [
+        StoredBlob(
+          id: 'blob-a',
+          fileName: 'a.bin',
+          path: 'blob-a.bin',
+          sizeBytes: 1,
+          sha256: 'bb' * 32,
+          key: Uint8List.fromList(List.filled(32, 5)),
+        ),
+      ],
+    );
+    for (final id in ['z-chat', 'a-chat']) {
+      await db
+          .into(db.chats)
+          .insert(
+            ChatsCompanion.insert(
+              id: id,
+              name: id,
+              nameNormalized: id,
+              hlc: '0000000000001-000000-test',
+              createdAt: 0,
+              updatedAt: 0,
+            ),
+          );
+    }
 
     final manifest = await buildSyncManifest(
       db,
@@ -132,10 +207,8 @@ void main() {
         '${entity.type}\u0000${entity.id}',
     ];
     expect(keys, [...keys]..sort());
-    expect(
-      manifest.blobs.map((b) => b.id),
-      [...manifest.blobs.map((b) => b.id)]..sort(),
-    );
+    expect(keys.first, startsWith('attachment\u0000'));
+    expect(manifest.blobs.map((b) => b.id), ['blob-a', 'blob-z']);
   });
 
   test('a tag rename changes the item version hash', () async {

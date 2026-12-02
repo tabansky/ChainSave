@@ -62,6 +62,15 @@ void main() {
     createdAt: 1000,
   );
 
+  BlobMetaRow blobMeta({String sha256 = 'ab', String? origin = 'device-a'}) =>
+      BlobMetaRow(
+        id: 'blob-1',
+        sha256: sha256,
+        sizeBytes: 3,
+        key: Uint8List.fromList(List.filled(32, 7)),
+        originDeviceId: origin,
+      );
+
   test('chat payload omits the derived normalized name', () {
     final entity = chatSyncEntity(chat());
     expect(entity.type, 'chat');
@@ -107,12 +116,27 @@ void main() {
     );
   });
 
-  test('attachment payload has its own id and blob reference', () {
-    final entity = attachmentSyncEntity(attachment());
+  test('attachment payload carries blob key, hash and origin', () {
+    final entity = attachmentSyncEntity(attachment(), blob: blobMeta());
     expect(entity.type, 'attachment');
     expect(entity.id, 'att-1');
     expect(entity.payload['blobId'], 'blob-1');
     expect(entity.payload['mimeType'], 'image/png');
+    expect(entity.payload['blobSha256'], 'ab');
+    expect(entity.payload['blobKey'], List.filled(32, '07').join());
+    expect(entity.payload['originDeviceId'], 'device-a');
+  });
+
+  test('blob metadata changes the attachment version hash', () {
+    final before = attachmentSyncEntity(
+      attachment(),
+      blob: blobMeta(),
+    ).versionHash(key);
+    final changed = attachmentSyncEntity(
+      attachment(),
+      blob: blobMeta(sha256: 'cd'),
+    ).versionHash(key);
+    expect(changed, isNot(before));
   });
 
   test('malformed field_hlc JSON is rejected', () {

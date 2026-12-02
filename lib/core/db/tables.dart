@@ -55,6 +55,20 @@ class Attachments extends Table {
   Set<Column> get primaryKey => {id};
 }
 
+/// Canonical blob metadata that travels with an attachment entity. Unlike
+/// `blobs`, this survives local cache eviction and keeps manifests identical
+/// across devices that have not downloaded the bytes yet.
+@DataClassName('BlobMetaRow')
+class BlobMeta extends Table {
+  TextColumn get id => text()();
+  TextColumn get sha256 => text()();
+  IntColumn get sizeBytes => integer()();
+  BlobColumn get key => blob()();
+  TextColumn get originDeviceId => text().nullable()();
+  @override
+  Set<Column> get primaryKey => {id};
+}
+
 @DataClassName('BlobRow')
 class Blobs extends Table {
   TextColumn get id => text()();
@@ -83,8 +97,7 @@ class ItemTags extends Table {
 
 @DataClassName('SpaceConfigRow')
 class SpaceConfigs extends Table {
-  IntColumn get id =>
-      integer().customConstraint('NOT NULL CHECK (id = 1)')();
+  IntColumn get id => integer().customConstraint('NOT NULL CHECK (id = 1)')();
   TextColumn get spaceId => text()();
   TextColumn get primaryRelayUrl => text().nullable()();
   IntColumn get descriptorEpoch => integer().withDefault(const Constant(0))();

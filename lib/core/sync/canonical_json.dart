@@ -27,7 +27,7 @@ void _write(Object? value, StringBuffer out) {
     case bool():
       out.write(value ? 'true' : 'false');
     case int():
-      if (value.abs() > _maxSafeInteger) {
+      if (value > _maxSafeInteger || value < -_maxSafeInteger) {
         throw CanonicalJsonException('Integer $value exceeds 2^53-1');
       }
       out.write(value.toString());
