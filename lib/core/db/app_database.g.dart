@@ -3483,6 +3483,17 @@ class $SpaceConfigsTable extends SpaceConfigs
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _ownerSignPubMeta = const VerificationMeta(
+    'ownerSignPub',
+  );
+  @override
+  late final GeneratedColumn<String> ownerSignPub = GeneratedColumn<String>(
+    'owner_sign_pub',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -3490,6 +3501,7 @@ class $SpaceConfigsTable extends SpaceConfigs
     primaryRelayUrl,
     descriptorEpoch,
     descriptorJson,
+    ownerSignPub,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -3541,6 +3553,15 @@ class $SpaceConfigsTable extends SpaceConfigs
         ),
       );
     }
+    if (data.containsKey('owner_sign_pub')) {
+      context.handle(
+        _ownerSignPubMeta,
+        ownerSignPub.isAcceptableOrUnknown(
+          data['owner_sign_pub']!,
+          _ownerSignPubMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -3570,6 +3591,10 @@ class $SpaceConfigsTable extends SpaceConfigs
         DriftSqlType.string,
         data['${effectivePrefix}descriptor_json'],
       ),
+      ownerSignPub: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}owner_sign_pub'],
+      ),
     );
   }
 
@@ -3585,12 +3610,14 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
   final String? primaryRelayUrl;
   final int descriptorEpoch;
   final String? descriptorJson;
+  final String? ownerSignPub;
   const SpaceConfigRow({
     required this.id,
     required this.spaceId,
     this.primaryRelayUrl,
     required this.descriptorEpoch,
     this.descriptorJson,
+    this.ownerSignPub,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -3603,6 +3630,9 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
     map['descriptor_epoch'] = Variable<int>(descriptorEpoch);
     if (!nullToAbsent || descriptorJson != null) {
       map['descriptor_json'] = Variable<String>(descriptorJson);
+    }
+    if (!nullToAbsent || ownerSignPub != null) {
+      map['owner_sign_pub'] = Variable<String>(ownerSignPub);
     }
     return map;
   }
@@ -3618,6 +3648,9 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
       descriptorJson: descriptorJson == null && nullToAbsent
           ? const Value.absent()
           : Value(descriptorJson),
+      ownerSignPub: ownerSignPub == null && nullToAbsent
+          ? const Value.absent()
+          : Value(ownerSignPub),
     );
   }
 
@@ -3632,6 +3665,7 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
       primaryRelayUrl: serializer.fromJson<String?>(json['primaryRelayUrl']),
       descriptorEpoch: serializer.fromJson<int>(json['descriptorEpoch']),
       descriptorJson: serializer.fromJson<String?>(json['descriptorJson']),
+      ownerSignPub: serializer.fromJson<String?>(json['ownerSignPub']),
     );
   }
   @override
@@ -3643,6 +3677,7 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
       'primaryRelayUrl': serializer.toJson<String?>(primaryRelayUrl),
       'descriptorEpoch': serializer.toJson<int>(descriptorEpoch),
       'descriptorJson': serializer.toJson<String?>(descriptorJson),
+      'ownerSignPub': serializer.toJson<String?>(ownerSignPub),
     };
   }
 
@@ -3652,6 +3687,7 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
     Value<String?> primaryRelayUrl = const Value.absent(),
     int? descriptorEpoch,
     Value<String?> descriptorJson = const Value.absent(),
+    Value<String?> ownerSignPub = const Value.absent(),
   }) => SpaceConfigRow(
     id: id ?? this.id,
     spaceId: spaceId ?? this.spaceId,
@@ -3662,6 +3698,7 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
     descriptorJson: descriptorJson.present
         ? descriptorJson.value
         : this.descriptorJson,
+    ownerSignPub: ownerSignPub.present ? ownerSignPub.value : this.ownerSignPub,
   );
   SpaceConfigRow copyWithCompanion(SpaceConfigsCompanion data) {
     return SpaceConfigRow(
@@ -3676,6 +3713,9 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
       descriptorJson: data.descriptorJson.present
           ? data.descriptorJson.value
           : this.descriptorJson,
+      ownerSignPub: data.ownerSignPub.present
+          ? data.ownerSignPub.value
+          : this.ownerSignPub,
     );
   }
 
@@ -3686,7 +3726,8 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
           ..write('spaceId: $spaceId, ')
           ..write('primaryRelayUrl: $primaryRelayUrl, ')
           ..write('descriptorEpoch: $descriptorEpoch, ')
-          ..write('descriptorJson: $descriptorJson')
+          ..write('descriptorJson: $descriptorJson, ')
+          ..write('ownerSignPub: $ownerSignPub')
           ..write(')'))
         .toString();
   }
@@ -3698,6 +3739,7 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
     primaryRelayUrl,
     descriptorEpoch,
     descriptorJson,
+    ownerSignPub,
   );
   @override
   bool operator ==(Object other) =>
@@ -3707,7 +3749,8 @@ class SpaceConfigRow extends DataClass implements Insertable<SpaceConfigRow> {
           other.spaceId == this.spaceId &&
           other.primaryRelayUrl == this.primaryRelayUrl &&
           other.descriptorEpoch == this.descriptorEpoch &&
-          other.descriptorJson == this.descriptorJson);
+          other.descriptorJson == this.descriptorJson &&
+          other.ownerSignPub == this.ownerSignPub);
 }
 
 class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
@@ -3716,12 +3759,14 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
   final Value<String?> primaryRelayUrl;
   final Value<int> descriptorEpoch;
   final Value<String?> descriptorJson;
+  final Value<String?> ownerSignPub;
   const SpaceConfigsCompanion({
     this.id = const Value.absent(),
     this.spaceId = const Value.absent(),
     this.primaryRelayUrl = const Value.absent(),
     this.descriptorEpoch = const Value.absent(),
     this.descriptorJson = const Value.absent(),
+    this.ownerSignPub = const Value.absent(),
   });
   SpaceConfigsCompanion.insert({
     this.id = const Value.absent(),
@@ -3729,6 +3774,7 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
     this.primaryRelayUrl = const Value.absent(),
     this.descriptorEpoch = const Value.absent(),
     this.descriptorJson = const Value.absent(),
+    this.ownerSignPub = const Value.absent(),
   }) : spaceId = Value(spaceId);
   static Insertable<SpaceConfigRow> custom({
     Expression<int>? id,
@@ -3736,6 +3782,7 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
     Expression<String>? primaryRelayUrl,
     Expression<int>? descriptorEpoch,
     Expression<String>? descriptorJson,
+    Expression<String>? ownerSignPub,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -3743,6 +3790,7 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
       if (primaryRelayUrl != null) 'primary_relay_url': primaryRelayUrl,
       if (descriptorEpoch != null) 'descriptor_epoch': descriptorEpoch,
       if (descriptorJson != null) 'descriptor_json': descriptorJson,
+      if (ownerSignPub != null) 'owner_sign_pub': ownerSignPub,
     });
   }
 
@@ -3752,6 +3800,7 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
     Value<String?>? primaryRelayUrl,
     Value<int>? descriptorEpoch,
     Value<String?>? descriptorJson,
+    Value<String?>? ownerSignPub,
   }) {
     return SpaceConfigsCompanion(
       id: id ?? this.id,
@@ -3759,6 +3808,7 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
       primaryRelayUrl: primaryRelayUrl ?? this.primaryRelayUrl,
       descriptorEpoch: descriptorEpoch ?? this.descriptorEpoch,
       descriptorJson: descriptorJson ?? this.descriptorJson,
+      ownerSignPub: ownerSignPub ?? this.ownerSignPub,
     );
   }
 
@@ -3780,6 +3830,9 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
     if (descriptorJson.present) {
       map['descriptor_json'] = Variable<String>(descriptorJson.value);
     }
+    if (ownerSignPub.present) {
+      map['owner_sign_pub'] = Variable<String>(ownerSignPub.value);
+    }
     return map;
   }
 
@@ -3790,7 +3843,648 @@ class SpaceConfigsCompanion extends UpdateCompanion<SpaceConfigRow> {
           ..write('spaceId: $spaceId, ')
           ..write('primaryRelayUrl: $primaryRelayUrl, ')
           ..write('descriptorEpoch: $descriptorEpoch, ')
-          ..write('descriptorJson: $descriptorJson')
+          ..write('descriptorJson: $descriptorJson, ')
+          ..write('ownerSignPub: $ownerSignPub')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RecoveryBundlesTable extends RecoveryBundles
+    with TableInfo<$RecoveryBundlesTable, RecoveryBundleRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RecoveryBundlesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _spaceIdMeta = const VerificationMeta(
+    'spaceId',
+  );
+  @override
+  late final GeneratedColumn<String> spaceId = GeneratedColumn<String>(
+    'space_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _ciphertextMeta = const VerificationMeta(
+    'ciphertext',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> ciphertext = GeneratedColumn<Uint8List>(
+    'ciphertext',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _versionMeta = const VerificationMeta(
+    'version',
+  );
+  @override
+  late final GeneratedColumn<int> version = GeneratedColumn<int>(
+    'version',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<int> updatedAt = GeneratedColumn<int>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    spaceId,
+    ciphertext,
+    version,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'recovery_bundles';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RecoveryBundleRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('space_id')) {
+      context.handle(
+        _spaceIdMeta,
+        spaceId.isAcceptableOrUnknown(data['space_id']!, _spaceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_spaceIdMeta);
+    }
+    if (data.containsKey('ciphertext')) {
+      context.handle(
+        _ciphertextMeta,
+        ciphertext.isAcceptableOrUnknown(data['ciphertext']!, _ciphertextMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_ciphertextMeta);
+    }
+    if (data.containsKey('version')) {
+      context.handle(
+        _versionMeta,
+        version.isAcceptableOrUnknown(data['version']!, _versionMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {spaceId};
+  @override
+  RecoveryBundleRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RecoveryBundleRow(
+      spaceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}space_id'],
+      )!,
+      ciphertext: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}ciphertext'],
+      )!,
+      version: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}version'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $RecoveryBundlesTable createAlias(String alias) {
+    return $RecoveryBundlesTable(attachedDatabase, alias);
+  }
+}
+
+class RecoveryBundleRow extends DataClass
+    implements Insertable<RecoveryBundleRow> {
+  final String spaceId;
+  final Uint8List ciphertext;
+  final int version;
+  final int updatedAt;
+  const RecoveryBundleRow({
+    required this.spaceId,
+    required this.ciphertext,
+    required this.version,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['space_id'] = Variable<String>(spaceId);
+    map['ciphertext'] = Variable<Uint8List>(ciphertext);
+    map['version'] = Variable<int>(version);
+    map['updated_at'] = Variable<int>(updatedAt);
+    return map;
+  }
+
+  RecoveryBundlesCompanion toCompanion(bool nullToAbsent) {
+    return RecoveryBundlesCompanion(
+      spaceId: Value(spaceId),
+      ciphertext: Value(ciphertext),
+      version: Value(version),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory RecoveryBundleRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RecoveryBundleRow(
+      spaceId: serializer.fromJson<String>(json['spaceId']),
+      ciphertext: serializer.fromJson<Uint8List>(json['ciphertext']),
+      version: serializer.fromJson<int>(json['version']),
+      updatedAt: serializer.fromJson<int>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'spaceId': serializer.toJson<String>(spaceId),
+      'ciphertext': serializer.toJson<Uint8List>(ciphertext),
+      'version': serializer.toJson<int>(version),
+      'updatedAt': serializer.toJson<int>(updatedAt),
+    };
+  }
+
+  RecoveryBundleRow copyWith({
+    String? spaceId,
+    Uint8List? ciphertext,
+    int? version,
+    int? updatedAt,
+  }) => RecoveryBundleRow(
+    spaceId: spaceId ?? this.spaceId,
+    ciphertext: ciphertext ?? this.ciphertext,
+    version: version ?? this.version,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  RecoveryBundleRow copyWithCompanion(RecoveryBundlesCompanion data) {
+    return RecoveryBundleRow(
+      spaceId: data.spaceId.present ? data.spaceId.value : this.spaceId,
+      ciphertext: data.ciphertext.present
+          ? data.ciphertext.value
+          : this.ciphertext,
+      version: data.version.present ? data.version.value : this.version,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecoveryBundleRow(')
+          ..write('spaceId: $spaceId, ')
+          ..write('ciphertext: $ciphertext, ')
+          ..write('version: $version, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    spaceId,
+    $driftBlobEquality.hash(ciphertext),
+    version,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RecoveryBundleRow &&
+          other.spaceId == this.spaceId &&
+          $driftBlobEquality.equals(other.ciphertext, this.ciphertext) &&
+          other.version == this.version &&
+          other.updatedAt == this.updatedAt);
+}
+
+class RecoveryBundlesCompanion extends UpdateCompanion<RecoveryBundleRow> {
+  final Value<String> spaceId;
+  final Value<Uint8List> ciphertext;
+  final Value<int> version;
+  final Value<int> updatedAt;
+  final Value<int> rowid;
+  const RecoveryBundlesCompanion({
+    this.spaceId = const Value.absent(),
+    this.ciphertext = const Value.absent(),
+    this.version = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RecoveryBundlesCompanion.insert({
+    required String spaceId,
+    required Uint8List ciphertext,
+    this.version = const Value.absent(),
+    required int updatedAt,
+    this.rowid = const Value.absent(),
+  }) : spaceId = Value(spaceId),
+       ciphertext = Value(ciphertext),
+       updatedAt = Value(updatedAt);
+  static Insertable<RecoveryBundleRow> custom({
+    Expression<String>? spaceId,
+    Expression<Uint8List>? ciphertext,
+    Expression<int>? version,
+    Expression<int>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (spaceId != null) 'space_id': spaceId,
+      if (ciphertext != null) 'ciphertext': ciphertext,
+      if (version != null) 'version': version,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RecoveryBundlesCompanion copyWith({
+    Value<String>? spaceId,
+    Value<Uint8List>? ciphertext,
+    Value<int>? version,
+    Value<int>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return RecoveryBundlesCompanion(
+      spaceId: spaceId ?? this.spaceId,
+      ciphertext: ciphertext ?? this.ciphertext,
+      version: version ?? this.version,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (spaceId.present) {
+      map['space_id'] = Variable<String>(spaceId.value);
+    }
+    if (ciphertext.present) {
+      map['ciphertext'] = Variable<Uint8List>(ciphertext.value);
+    }
+    if (version.present) {
+      map['version'] = Variable<int>(version.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<int>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RecoveryBundlesCompanion(')
+          ..write('spaceId: $spaceId, ')
+          ..write('ciphertext: $ciphertext, ')
+          ..write('version: $version, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $KeyEnvelopesTable extends KeyEnvelopes
+    with TableInfo<$KeyEnvelopesTable, KeyEnvelopeRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $KeyEnvelopesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _spaceIdMeta = const VerificationMeta(
+    'spaceId',
+  );
+  @override
+  late final GeneratedColumn<String> spaceId = GeneratedColumn<String>(
+    'space_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _epochMeta = const VerificationMeta('epoch');
+  @override
+  late final GeneratedColumn<int> epoch = GeneratedColumn<int>(
+    'epoch',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deviceIdMeta = const VerificationMeta(
+    'deviceId',
+  );
+  @override
+  late final GeneratedColumn<String> deviceId = GeneratedColumn<String>(
+    'device_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _envelopeMeta = const VerificationMeta(
+    'envelope',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> envelope = GeneratedColumn<Uint8List>(
+    'envelope',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [spaceId, epoch, deviceId, envelope];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'key_envelopes';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<KeyEnvelopeRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('space_id')) {
+      context.handle(
+        _spaceIdMeta,
+        spaceId.isAcceptableOrUnknown(data['space_id']!, _spaceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_spaceIdMeta);
+    }
+    if (data.containsKey('epoch')) {
+      context.handle(
+        _epochMeta,
+        epoch.isAcceptableOrUnknown(data['epoch']!, _epochMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_epochMeta);
+    }
+    if (data.containsKey('device_id')) {
+      context.handle(
+        _deviceIdMeta,
+        deviceId.isAcceptableOrUnknown(data['device_id']!, _deviceIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deviceIdMeta);
+    }
+    if (data.containsKey('envelope')) {
+      context.handle(
+        _envelopeMeta,
+        envelope.isAcceptableOrUnknown(data['envelope']!, _envelopeMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_envelopeMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {spaceId, epoch, deviceId};
+  @override
+  KeyEnvelopeRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return KeyEnvelopeRow(
+      spaceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}space_id'],
+      )!,
+      epoch: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}epoch'],
+      )!,
+      deviceId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}device_id'],
+      )!,
+      envelope: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}envelope'],
+      )!,
+    );
+  }
+
+  @override
+  $KeyEnvelopesTable createAlias(String alias) {
+    return $KeyEnvelopesTable(attachedDatabase, alias);
+  }
+}
+
+class KeyEnvelopeRow extends DataClass implements Insertable<KeyEnvelopeRow> {
+  final String spaceId;
+  final int epoch;
+  final String deviceId;
+  final Uint8List envelope;
+  const KeyEnvelopeRow({
+    required this.spaceId,
+    required this.epoch,
+    required this.deviceId,
+    required this.envelope,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['space_id'] = Variable<String>(spaceId);
+    map['epoch'] = Variable<int>(epoch);
+    map['device_id'] = Variable<String>(deviceId);
+    map['envelope'] = Variable<Uint8List>(envelope);
+    return map;
+  }
+
+  KeyEnvelopesCompanion toCompanion(bool nullToAbsent) {
+    return KeyEnvelopesCompanion(
+      spaceId: Value(spaceId),
+      epoch: Value(epoch),
+      deviceId: Value(deviceId),
+      envelope: Value(envelope),
+    );
+  }
+
+  factory KeyEnvelopeRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return KeyEnvelopeRow(
+      spaceId: serializer.fromJson<String>(json['spaceId']),
+      epoch: serializer.fromJson<int>(json['epoch']),
+      deviceId: serializer.fromJson<String>(json['deviceId']),
+      envelope: serializer.fromJson<Uint8List>(json['envelope']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'spaceId': serializer.toJson<String>(spaceId),
+      'epoch': serializer.toJson<int>(epoch),
+      'deviceId': serializer.toJson<String>(deviceId),
+      'envelope': serializer.toJson<Uint8List>(envelope),
+    };
+  }
+
+  KeyEnvelopeRow copyWith({
+    String? spaceId,
+    int? epoch,
+    String? deviceId,
+    Uint8List? envelope,
+  }) => KeyEnvelopeRow(
+    spaceId: spaceId ?? this.spaceId,
+    epoch: epoch ?? this.epoch,
+    deviceId: deviceId ?? this.deviceId,
+    envelope: envelope ?? this.envelope,
+  );
+  KeyEnvelopeRow copyWithCompanion(KeyEnvelopesCompanion data) {
+    return KeyEnvelopeRow(
+      spaceId: data.spaceId.present ? data.spaceId.value : this.spaceId,
+      epoch: data.epoch.present ? data.epoch.value : this.epoch,
+      deviceId: data.deviceId.present ? data.deviceId.value : this.deviceId,
+      envelope: data.envelope.present ? data.envelope.value : this.envelope,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('KeyEnvelopeRow(')
+          ..write('spaceId: $spaceId, ')
+          ..write('epoch: $epoch, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('envelope: $envelope')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(spaceId, epoch, deviceId, $driftBlobEquality.hash(envelope));
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is KeyEnvelopeRow &&
+          other.spaceId == this.spaceId &&
+          other.epoch == this.epoch &&
+          other.deviceId == this.deviceId &&
+          $driftBlobEquality.equals(other.envelope, this.envelope));
+}
+
+class KeyEnvelopesCompanion extends UpdateCompanion<KeyEnvelopeRow> {
+  final Value<String> spaceId;
+  final Value<int> epoch;
+  final Value<String> deviceId;
+  final Value<Uint8List> envelope;
+  final Value<int> rowid;
+  const KeyEnvelopesCompanion({
+    this.spaceId = const Value.absent(),
+    this.epoch = const Value.absent(),
+    this.deviceId = const Value.absent(),
+    this.envelope = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  KeyEnvelopesCompanion.insert({
+    required String spaceId,
+    required int epoch,
+    required String deviceId,
+    required Uint8List envelope,
+    this.rowid = const Value.absent(),
+  }) : spaceId = Value(spaceId),
+       epoch = Value(epoch),
+       deviceId = Value(deviceId),
+       envelope = Value(envelope);
+  static Insertable<KeyEnvelopeRow> custom({
+    Expression<String>? spaceId,
+    Expression<int>? epoch,
+    Expression<String>? deviceId,
+    Expression<Uint8List>? envelope,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (spaceId != null) 'space_id': spaceId,
+      if (epoch != null) 'epoch': epoch,
+      if (deviceId != null) 'device_id': deviceId,
+      if (envelope != null) 'envelope': envelope,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  KeyEnvelopesCompanion copyWith({
+    Value<String>? spaceId,
+    Value<int>? epoch,
+    Value<String>? deviceId,
+    Value<Uint8List>? envelope,
+    Value<int>? rowid,
+  }) {
+    return KeyEnvelopesCompanion(
+      spaceId: spaceId ?? this.spaceId,
+      epoch: epoch ?? this.epoch,
+      deviceId: deviceId ?? this.deviceId,
+      envelope: envelope ?? this.envelope,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (spaceId.present) {
+      map['space_id'] = Variable<String>(spaceId.value);
+    }
+    if (epoch.present) {
+      map['epoch'] = Variable<int>(epoch.value);
+    }
+    if (deviceId.present) {
+      map['device_id'] = Variable<String>(deviceId.value);
+    }
+    if (envelope.present) {
+      map['envelope'] = Variable<Uint8List>(envelope.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('KeyEnvelopesCompanion(')
+          ..write('spaceId: $spaceId, ')
+          ..write('epoch: $epoch, ')
+          ..write('deviceId: $deviceId, ')
+          ..write('envelope: $envelope, ')
+          ..write('rowid: $rowid')
           ..write(')'))
         .toString();
   }
@@ -4967,6 +5661,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $BlobMetaTable blobMeta = $BlobMetaTable(this);
   late final $ItemTagsTable itemTags = $ItemTagsTable(this);
   late final $SpaceConfigsTable spaceConfigs = $SpaceConfigsTable(this);
+  late final $RecoveryBundlesTable recoveryBundles = $RecoveryBundlesTable(
+    this,
+  );
+  late final $KeyEnvelopesTable keyEnvelopes = $KeyEnvelopesTable(this);
   late final $RelayCursorsTable relayCursors = $RelayCursorsTable(this);
   late final $DevicesCacheTable devicesCache = $DevicesCacheTable(this);
   late final $SyncDirtyTable syncDirty = $SyncDirtyTable(this);
@@ -4982,6 +5680,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     blobMeta,
     itemTags,
     spaceConfigs,
+    recoveryBundles,
+    keyEnvelopes,
     relayCursors,
     devicesCache,
     syncDirty,
@@ -7323,6 +8023,7 @@ typedef $$SpaceConfigsTableCreateCompanionBuilder =
       Value<String?> primaryRelayUrl,
       Value<int> descriptorEpoch,
       Value<String?> descriptorJson,
+      Value<String?> ownerSignPub,
     });
 typedef $$SpaceConfigsTableUpdateCompanionBuilder =
     SpaceConfigsCompanion Function({
@@ -7331,6 +8032,7 @@ typedef $$SpaceConfigsTableUpdateCompanionBuilder =
       Value<String?> primaryRelayUrl,
       Value<int> descriptorEpoch,
       Value<String?> descriptorJson,
+      Value<String?> ownerSignPub,
     });
 
 class $$SpaceConfigsTableFilterComposer
@@ -7364,6 +8066,11 @@ class $$SpaceConfigsTableFilterComposer
 
   ColumnFilters<String> get descriptorJson => $composableBuilder(
     column: $table.descriptorJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get ownerSignPub => $composableBuilder(
+    column: $table.ownerSignPub,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -7401,6 +8108,11 @@ class $$SpaceConfigsTableOrderingComposer
     column: $table.descriptorJson,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get ownerSignPub => $composableBuilder(
+    column: $table.ownerSignPub,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$SpaceConfigsTableAnnotationComposer
@@ -7430,6 +8142,11 @@ class $$SpaceConfigsTableAnnotationComposer
 
   GeneratedColumn<String> get descriptorJson => $composableBuilder(
     column: $table.descriptorJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get ownerSignPub => $composableBuilder(
+    column: $table.ownerSignPub,
     builder: (column) => column,
   );
 }
@@ -7470,12 +8187,14 @@ class $$SpaceConfigsTableTableManager
                 Value<String?> primaryRelayUrl = const Value.absent(),
                 Value<int> descriptorEpoch = const Value.absent(),
                 Value<String?> descriptorJson = const Value.absent(),
+                Value<String?> ownerSignPub = const Value.absent(),
               }) => SpaceConfigsCompanion(
                 id: id,
                 spaceId: spaceId,
                 primaryRelayUrl: primaryRelayUrl,
                 descriptorEpoch: descriptorEpoch,
                 descriptorJson: descriptorJson,
+                ownerSignPub: ownerSignPub,
               ),
           createCompanionCallback:
               ({
@@ -7484,12 +8203,14 @@ class $$SpaceConfigsTableTableManager
                 Value<String?> primaryRelayUrl = const Value.absent(),
                 Value<int> descriptorEpoch = const Value.absent(),
                 Value<String?> descriptorJson = const Value.absent(),
+                Value<String?> ownerSignPub = const Value.absent(),
               }) => SpaceConfigsCompanion.insert(
                 id: id,
                 spaceId: spaceId,
                 primaryRelayUrl: primaryRelayUrl,
                 descriptorEpoch: descriptorEpoch,
                 descriptorJson: descriptorJson,
+                ownerSignPub: ownerSignPub,
               ),
           withReferenceMapper: (p0) => p0
               .map(
@@ -7523,6 +8244,394 @@ typedef $$SpaceConfigsTableProcessedTableManager =
         BaseReferences<_$AppDatabase, $SpaceConfigsTable, SpaceConfigRow>,
       ),
       SpaceConfigRow,
+      PrefetchHooks Function()
+    >;
+typedef $$RecoveryBundlesTableCreateCompanionBuilder =
+    RecoveryBundlesCompanion Function({
+      required String spaceId,
+      required Uint8List ciphertext,
+      Value<int> version,
+      required int updatedAt,
+      Value<int> rowid,
+    });
+typedef $$RecoveryBundlesTableUpdateCompanionBuilder =
+    RecoveryBundlesCompanion Function({
+      Value<String> spaceId,
+      Value<Uint8List> ciphertext,
+      Value<int> version,
+      Value<int> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$RecoveryBundlesTableFilterComposer
+    extends Composer<_$AppDatabase, $RecoveryBundlesTable> {
+  $$RecoveryBundlesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get spaceId => $composableBuilder(
+    column: $table.spaceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get ciphertext => $composableBuilder(
+    column: $table.ciphertext,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RecoveryBundlesTableOrderingComposer
+    extends Composer<_$AppDatabase, $RecoveryBundlesTable> {
+  $$RecoveryBundlesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get spaceId => $composableBuilder(
+    column: $table.spaceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get ciphertext => $composableBuilder(
+    column: $table.ciphertext,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get version => $composableBuilder(
+    column: $table.version,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RecoveryBundlesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $RecoveryBundlesTable> {
+  $$RecoveryBundlesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get spaceId =>
+      $composableBuilder(column: $table.spaceId, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get ciphertext => $composableBuilder(
+    column: $table.ciphertext,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get version =>
+      $composableBuilder(column: $table.version, builder: (column) => column);
+
+  GeneratedColumn<int> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$RecoveryBundlesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $RecoveryBundlesTable,
+          RecoveryBundleRow,
+          $$RecoveryBundlesTableFilterComposer,
+          $$RecoveryBundlesTableOrderingComposer,
+          $$RecoveryBundlesTableAnnotationComposer,
+          $$RecoveryBundlesTableCreateCompanionBuilder,
+          $$RecoveryBundlesTableUpdateCompanionBuilder,
+          (
+            RecoveryBundleRow,
+            BaseReferences<
+              _$AppDatabase,
+              $RecoveryBundlesTable,
+              RecoveryBundleRow
+            >,
+          ),
+          RecoveryBundleRow,
+          PrefetchHooks Function()
+        > {
+  $$RecoveryBundlesTableTableManager(
+    _$AppDatabase db,
+    $RecoveryBundlesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RecoveryBundlesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RecoveryBundlesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RecoveryBundlesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> spaceId = const Value.absent(),
+                Value<Uint8List> ciphertext = const Value.absent(),
+                Value<int> version = const Value.absent(),
+                Value<int> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RecoveryBundlesCompanion(
+                spaceId: spaceId,
+                ciphertext: ciphertext,
+                version: version,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String spaceId,
+                required Uint8List ciphertext,
+                Value<int> version = const Value.absent(),
+                required int updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => RecoveryBundlesCompanion.insert(
+                spaceId: spaceId,
+                ciphertext: ciphertext,
+                version: version,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$RecoveryBundlesTable, RecoveryBundleRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $RecoveryBundlesTable,
+                    RecoveryBundleRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RecoveryBundlesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $RecoveryBundlesTable,
+      RecoveryBundleRow,
+      $$RecoveryBundlesTableFilterComposer,
+      $$RecoveryBundlesTableOrderingComposer,
+      $$RecoveryBundlesTableAnnotationComposer,
+      $$RecoveryBundlesTableCreateCompanionBuilder,
+      $$RecoveryBundlesTableUpdateCompanionBuilder,
+      (
+        RecoveryBundleRow,
+        BaseReferences<_$AppDatabase, $RecoveryBundlesTable, RecoveryBundleRow>,
+      ),
+      RecoveryBundleRow,
+      PrefetchHooks Function()
+    >;
+typedef $$KeyEnvelopesTableCreateCompanionBuilder =
+    KeyEnvelopesCompanion Function({
+      required String spaceId,
+      required int epoch,
+      required String deviceId,
+      required Uint8List envelope,
+      Value<int> rowid,
+    });
+typedef $$KeyEnvelopesTableUpdateCompanionBuilder =
+    KeyEnvelopesCompanion Function({
+      Value<String> spaceId,
+      Value<int> epoch,
+      Value<String> deviceId,
+      Value<Uint8List> envelope,
+      Value<int> rowid,
+    });
+
+class $$KeyEnvelopesTableFilterComposer
+    extends Composer<_$AppDatabase, $KeyEnvelopesTable> {
+  $$KeyEnvelopesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get spaceId => $composableBuilder(
+    column: $table.spaceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get epoch => $composableBuilder(
+    column: $table.epoch,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get envelope => $composableBuilder(
+    column: $table.envelope,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$KeyEnvelopesTableOrderingComposer
+    extends Composer<_$AppDatabase, $KeyEnvelopesTable> {
+  $$KeyEnvelopesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get spaceId => $composableBuilder(
+    column: $table.spaceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get epoch => $composableBuilder(
+    column: $table.epoch,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deviceId => $composableBuilder(
+    column: $table.deviceId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<Uint8List> get envelope => $composableBuilder(
+    column: $table.envelope,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$KeyEnvelopesTableAnnotationComposer
+    extends Composer<_$AppDatabase, $KeyEnvelopesTable> {
+  $$KeyEnvelopesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get spaceId =>
+      $composableBuilder(column: $table.spaceId, builder: (column) => column);
+
+  GeneratedColumn<int> get epoch =>
+      $composableBuilder(column: $table.epoch, builder: (column) => column);
+
+  GeneratedColumn<String> get deviceId =>
+      $composableBuilder(column: $table.deviceId, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get envelope =>
+      $composableBuilder(column: $table.envelope, builder: (column) => column);
+}
+
+class $$KeyEnvelopesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $KeyEnvelopesTable,
+          KeyEnvelopeRow,
+          $$KeyEnvelopesTableFilterComposer,
+          $$KeyEnvelopesTableOrderingComposer,
+          $$KeyEnvelopesTableAnnotationComposer,
+          $$KeyEnvelopesTableCreateCompanionBuilder,
+          $$KeyEnvelopesTableUpdateCompanionBuilder,
+          (
+            KeyEnvelopeRow,
+            BaseReferences<_$AppDatabase, $KeyEnvelopesTable, KeyEnvelopeRow>,
+          ),
+          KeyEnvelopeRow,
+          PrefetchHooks Function()
+        > {
+  $$KeyEnvelopesTableTableManager(_$AppDatabase db, $KeyEnvelopesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$KeyEnvelopesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$KeyEnvelopesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$KeyEnvelopesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> spaceId = const Value.absent(),
+                Value<int> epoch = const Value.absent(),
+                Value<String> deviceId = const Value.absent(),
+                Value<Uint8List> envelope = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => KeyEnvelopesCompanion(
+                spaceId: spaceId,
+                epoch: epoch,
+                deviceId: deviceId,
+                envelope: envelope,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String spaceId,
+                required int epoch,
+                required String deviceId,
+                required Uint8List envelope,
+                Value<int> rowid = const Value.absent(),
+              }) => KeyEnvelopesCompanion.insert(
+                spaceId: spaceId,
+                epoch: epoch,
+                deviceId: deviceId,
+                envelope: envelope,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$KeyEnvelopesTable, KeyEnvelopeRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $KeyEnvelopesTable,
+                    KeyEnvelopeRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$KeyEnvelopesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $KeyEnvelopesTable,
+      KeyEnvelopeRow,
+      $$KeyEnvelopesTableFilterComposer,
+      $$KeyEnvelopesTableOrderingComposer,
+      $$KeyEnvelopesTableAnnotationComposer,
+      $$KeyEnvelopesTableCreateCompanionBuilder,
+      $$KeyEnvelopesTableUpdateCompanionBuilder,
+      (
+        KeyEnvelopeRow,
+        BaseReferences<_$AppDatabase, $KeyEnvelopesTable, KeyEnvelopeRow>,
+      ),
+      KeyEnvelopeRow,
       PrefetchHooks Function()
     >;
 typedef $$RelayCursorsTableCreateCompanionBuilder =
@@ -8193,6 +9302,10 @@ class $AppDatabaseManager {
       $$ItemTagsTableTableManager(_db, _db.itemTags);
   $$SpaceConfigsTableTableManager get spaceConfigs =>
       $$SpaceConfigsTableTableManager(_db, _db.spaceConfigs);
+  $$RecoveryBundlesTableTableManager get recoveryBundles =>
+      $$RecoveryBundlesTableTableManager(_db, _db.recoveryBundles);
+  $$KeyEnvelopesTableTableManager get keyEnvelopes =>
+      $$KeyEnvelopesTableTableManager(_db, _db.keyEnvelopes);
   $$RelayCursorsTableTableManager get relayCursors =>
       $$RelayCursorsTableTableManager(_db, _db.relayCursors);
   $$DevicesCacheTableTableManager get devicesCache =>

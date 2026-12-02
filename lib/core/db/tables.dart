@@ -102,8 +102,29 @@ class SpaceConfigs extends Table {
   TextColumn get primaryRelayUrl => text().nullable()();
   IntColumn get descriptorEpoch => integer().withDefault(const Constant(0))();
   TextColumn get descriptorJson => text().nullable()();
+  TextColumn get ownerSignPub => text().nullable()();
   @override
   Set<Column> get primaryKey => {id};
+}
+
+@DataClassName('RecoveryBundleRow')
+class RecoveryBundles extends Table {
+  TextColumn get spaceId => text()();
+  BlobColumn get ciphertext => blob()();
+  IntColumn get version => integer().withDefault(const Constant(1))();
+  IntColumn get updatedAt => integer()();
+  @override
+  Set<Column> get primaryKey => {spaceId};
+}
+
+@DataClassName('KeyEnvelopeRow')
+class KeyEnvelopes extends Table {
+  TextColumn get spaceId => text()();
+  IntColumn get epoch => integer()();
+  TextColumn get deviceId => text()();
+  BlobColumn get envelope => blob()();
+  @override
+  Set<Column> get primaryKey => {spaceId, epoch, deviceId};
 }
 
 @DataClassName('RelayCursorRow')

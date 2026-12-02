@@ -80,6 +80,43 @@ void main() {
     await db.close();
   });
 
+  test('schema v3 exposes recovery bundles and key envelopes', () async {
+    final db = await open();
+    expect(db.schemaVersion, 3);
+
+    await db.into(db.recoveryBundles).insert(
+          RecoveryBundlesCompanion.insert(
+            spaceId: 'space-1',
+            ciphertext: Uint8List.fromList([1, 2, 3]),
+            updatedAt: 42,
+          ),
+        );
+    final bundle = await db.select(db.recoveryBundles).getSingle();
+    expect(bundle.spaceId, 'space-1');
+    expect(bundle.version, 1);
+    expect(bundle.ciphertext, Uint8List.fromList([1, 2, 3]));
+    expect(bundle.updatedAt, 42);
+
+    await db.into(db.keyEnvelopes).insert(
+          KeyEnvelopesCompanion.insert(
+            spaceId: 'space-1',
+            epoch: 0,
+            deviceId: 'device-a',
+            envelope: Uint8List.fromList([4, 5]),
+          ),
+        );
+    await db.into(db.keyEnvelopes).insert(
+          KeyEnvelopesCompanion.insert(
+            spaceId: 'space-1',
+            epoch: 1,
+            deviceId: 'device-a',
+            envelope: Uint8List.fromList([6]),
+          ),
+        );
+    expect(await db.select(db.keyEnvelopes).get(), hasLength(2));
+    await db.close();
+  });
+
   test('spec indexes exist', () async {
     final db = await open();
     final rows = await db

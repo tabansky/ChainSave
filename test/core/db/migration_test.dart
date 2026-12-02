@@ -43,6 +43,19 @@ void main() {
         1,
       ],
     );
+    raw.execute('''
+      CREATE TABLE space_configs (
+        id INTEGER NOT NULL CHECK (id = 1) PRIMARY KEY,
+        space_id TEXT NOT NULL,
+        primary_relay_url TEXT,
+        descriptor_epoch INTEGER NOT NULL DEFAULT 0,
+        descriptor_json TEXT
+      )
+    ''');
+    raw.execute(
+      "INSERT INTO space_configs (id, space_id, descriptor_epoch) "
+      "VALUES (1, 'space-v1', 0)",
+    );
     raw.execute('PRAGMA user_version = 1;');
     raw.close();
 
@@ -59,5 +72,49 @@ void main() {
     expect(meta.originDeviceId, 'device-a');
     expect(meta.key, Uint8List.fromList(List.filled(32, 7)));
     expect(await db.select(db.blobs).get(), hasLength(1));
+
+    final space = await db.select(db.spaceConfigs).getSingle();
+    expect(space.spaceId, 'space-v1');
+    expect(space.ownerSignPub, isNull);
+    final names = (await db.customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table'").get())
+        .map((r) => r.read<String>('name'));
+    expect(names, containsAll(['recovery_bundles', 'key_envelopes']));
+  });
+
+  test('schema v2 gains owner_sign_pub and identity tables', () async {
+    final dir = Directory.systemTemp.createTempSync('fav_migration_');
+    final file = File('${dir.path}/app.db');
+    final raw = sqlite3.open(file.path);
+    raw.execute('PRAGMA key = "x\'$_key\'";');
+    raw.execute('''
+      CREATE TABLE space_configs (
+        id INTEGER NOT NULL CHECK (id = 1) PRIMARY KEY,
+        space_id TEXT NOT NULL,
+        primary_relay_url TEXT,
+        descriptor_epoch INTEGER NOT NULL DEFAULT 0,
+        descriptor_json TEXT
+      )
+    ''');
+    raw.execute(
+      "INSERT INTO space_configs (id, space_id, descriptor_epoch) "
+      "VALUES (1, 'space-v2', 0)",
+    );
+    raw.execute('PRAGMA user_version = 2;');
+    raw.close();
+
+    final db = await openEncryptedDatabase(file: file, keyHex: _key);
+    addTearDown(() async {
+      await db.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    final space = await db.select(db.spaceConfigs).getSingle();
+    expect(space.spaceId, 'space-v2');
+    expect(space.ownerSignPub, isNull);
+    final names = (await db.customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table'").get())
+        .map((r) => r.read<String>('name'));
+    expect(names, containsAll(['recovery_bundles', 'key_envelopes']));
   });
 }

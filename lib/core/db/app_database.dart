@@ -15,6 +15,8 @@ part 'app_database.g.dart';
     BlobMeta,
     ItemTags,
     SpaceConfigs,
+    RecoveryBundles,
+    KeyEnvelopes,
     RelayCursors,
     DevicesCache,
     SyncDirty,
@@ -24,7 +26,7 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -39,6 +41,11 @@ class AppDatabase extends _$AppDatabase {
           '(id, sha256, size_bytes, key, origin_device_id) '
           'SELECT id, sha256, size_bytes, key, origin_device_id FROM blobs',
         );
+      }
+      if (from < 3) {
+        await m.addColumn(spaceConfigs, spaceConfigs.ownerSignPub);
+        await m.createTable(recoveryBundles);
+        await m.createTable(keyEnvelopes);
       }
     },
     onCreate: (m) async {
