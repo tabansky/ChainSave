@@ -122,12 +122,6 @@ class EnStrings extends AppStrings {
   @override
   String get languageSystem => 'System';
   @override
-  String get english => 'English';
-  @override
-  String get russian => 'Русский';
-  @override
-  String get romanian => 'Română';
-  @override
   String get privacy => 'Privacy';
   @override
   String get linkPreviews => 'Link previews';
@@ -142,10 +136,6 @@ class EnStrings extends AppStrings {
   String get maxFileSize => 'Max file size';
   @override
   String get yesterday => 'Yesterday';
-  @override
-  String get switchToLightTheme => 'Switch to light theme';
-  @override
-  String get switchToDarkTheme => 'Switch to dark theme';
   @override
   String get couldNotSaveSettings => 'Could not save settings';
 

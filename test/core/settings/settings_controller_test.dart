@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/settings/app_settings.dart';
 import 'package:favourites/core/settings/settings_controller.dart';
@@ -22,15 +24,14 @@ void main() {
 
   test('controller persists and exposes settings', () async {
     await container.read(settingsProvider.future);
-    await container.read(settingsProvider.notifier).setThemeMode(ThemeMode.light);
+    await container
+        .read(settingsProvider.notifier)
+        .setThemeMode(ThemeMode.light);
     expect(
       (await container.read(settingsProvider.future)).themeMode,
       ThemeMode.light,
     );
-    expect(
-      (await AppSettingsRepository(db).load()).themeMode,
-      ThemeMode.light,
-    );
+    expect((await AppSettingsRepository(db).load()).themeMode, ThemeMode.light);
   });
 
   test('language and link previews persist', () async {
@@ -58,5 +59,24 @@ void main() {
     final settings = await container.read(settingsProvider.future);
     expect(settings.themeMode, ThemeMode.dark);
     expect(settings.language, AppLanguage.ru);
+  });
+
+  test('storage usage aggregates every blob size', () async {
+    for (final (id, size) in [('b1', 3), ('b2', 4)]) {
+      await db
+          .into(db.blobs)
+          .insert(
+            BlobsCompanion.insert(
+              id: id,
+              path: '$id.bin',
+              sizeBytes: size,
+              sha256: id * 32,
+              key: Uint8List.fromList(List.filled(32, 1)),
+              createdAt: 1,
+            ),
+          );
+    }
+
+    expect(await container.read(storageUsageProvider.future), 7);
   });
 }

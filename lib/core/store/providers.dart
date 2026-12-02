@@ -35,11 +35,11 @@ final storageLimitsProvider = Provider<StorageLimits>(
   (_) => const StorageLimits(),
 );
 
-final storageUsageProvider = FutureProvider<int>((ref) async {
+final storageUsageProvider = FutureProvider.autoDispose<int>((ref) async {
   final db = await ref.watch(databaseProvider.future);
-  final row = await (db.selectOnly(db.blobs)
-        ..addColumns([db.blobs.sizeBytes.sum()]))
-      .getSingle();
+  final row = await (db.selectOnly(
+    db.blobs,
+  )..addColumns([db.blobs.sizeBytes.sum()])).getSingle();
   return row.read(db.blobs.sizeBytes.sum()) ?? 0;
 });
 

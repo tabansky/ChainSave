@@ -10,12 +10,20 @@ import 'package:favourites/core/storage/stored_blob.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _key = '000102030405060708090a0b0c0d0e0f'
+const _key =
+    '000102030405060708090a0b0c0d0e0f'
     '101112131415161718191a1b1c1d1e1f';
 
 Future<Set<String>> _dirtyTypes(AppDatabase db) async {
   final rows = await db.select(db.syncDirty).get();
   return rows.map((d) => '${d.entityType}:${d.entityId}').toSet();
+}
+
+Future<Map<String, dynamic>> _fieldHlc(AppDatabase db, String itemId) async {
+  final row = await (db.select(
+    db.items,
+  )..where((t) => t.id.equals(itemId))).getSingle();
+  return jsonDecode(row.fieldHlc) as Map<String, dynamic>;
 }
 
 void main() {
@@ -92,7 +100,9 @@ void main() {
       key: Uint8List.fromList(List.filled(32, 1)),
     );
     await items.add(chatId: chat.id, attachments: [referenced]);
-    await db.into(db.blobs).insert(
+    await db
+        .into(db.blobs)
+        .insert(
           BlobsCompanion.insert(
             id: 'blob-orphan',
             path: 'blob-orphan.bin',
@@ -218,6 +228,46 @@ void main() {
     await db.close();
   });
 
+  test('title-only preview change leaves the description HLC alone', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      url: Uri.parse('https://example.org/a'),
+    );
+    await items.applyLinkPreview(
+      item.id,
+      title: 'First title',
+      description: 'First description',
+    );
+    final before = await _fieldHlc(db, item.id);
+
+    await items.applyLinkPreview(item.id, title: 'Second title');
+
+    final after = await _fieldHlc(db, item.id);
+    expect(after['title'], isNot(before['title']));
+    expect(after['description'], before['description']);
+  });
+
+  test('description-only preview change leaves the title HLC alone', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      url: Uri.parse('https://example.org/a'),
+    );
+    await items.applyLinkPreview(
+      item.id,
+      title: 'First title',
+      description: 'First description',
+    );
+    final before = await _fieldHlc(db, item.id);
+
+    await items.applyLinkPreview(item.id, description: 'Second description');
+
+    final after = await _fieldHlc(db, item.id);
+    expect(after['description'], isNot(before['description']));
+    expect(after['title'], before['title']);
+  });
+
   test('item delete never lowers a peer tombstone stamp', () async {
     final chat = await chats.create('Dev');
     final item = await items.add(
@@ -235,7 +285,11 @@ void main() {
       ],
     );
     final attachment = (await db.select(db.attachments).getSingle()).id;
-    final peerHlc = Hlc(DateTime.now().millisecondsSinceEpoch + 600000, 0, 'peer').text;
+    final peerHlc = Hlc(
+      DateTime.now().millisecondsSinceEpoch + 600000,
+      0,
+      'peer',
+    ).text;
     final peerUpdatedAt = DateTime.now().millisecondsSinceEpoch + 600000;
     await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
       ItemsCompanion(hlc: Value(peerHlc), updatedAt: Value(peerUpdatedAt)),

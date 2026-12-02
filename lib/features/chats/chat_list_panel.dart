@@ -10,6 +10,14 @@ import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/name_dialog.dart';
 import 'widgets/chat_tile.dart';
 
+RelativeRect _menuPosition(BuildContext context, Offset globalPosition) {
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  return RelativeRect.fromRect(
+    Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
+    Offset.zero & overlay.size,
+  );
+}
+
 class ChatListPanel extends ConsumerStatefulWidget {
   const ChatListPanel({super.key, this.selectedChatId});
 
@@ -44,12 +52,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
     final s = AppStrings.of(context);
     final action = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(
-        details.globalPosition.dx,
-        details.globalPosition.dy,
-        0,
-        0,
-      ),
+      position: _menuPosition(context, details.globalPosition),
       items: [
         PopupMenuItem(value: 'rename', child: Text(s.rename)),
         PopupMenuItem(value: 'delete', child: Text(s.delete)),
@@ -65,7 +68,11 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
         initialValue: chat.name,
       );
       if (name == null || !mounted) return;
-      await ref.read(appStoreProvider.notifier).renameChat(chat.id, name);
+      try {
+        await ref.read(appStoreProvider.notifier).renameChat(chat.id, name);
+      } catch (_) {
+        if (mounted) _showSnack(s.couldNotSaveSettings);
+      }
     } else if (action == 'delete') {
       final confirmed = await confirmDelete(
         context,
@@ -73,9 +80,18 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
         message: s.deleteChatMessage(chat.name),
       );
       if (!confirmed || !mounted) return;
-      await ref.read(appStoreProvider.notifier).deleteChat(chat.id);
-      if (mounted && widget.selectedChatId == chat.id) context.go('/');
+      try {
+        await ref.read(appStoreProvider.notifier).deleteChat(chat.id);
+        if (mounted && widget.selectedChatId == chat.id) context.go('/');
+      } catch (_) {
+        if (mounted) _showSnack(s.couldNotSaveSettings);
+      }
     }
+  }
+
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
   @override

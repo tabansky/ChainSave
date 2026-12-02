@@ -16,6 +16,14 @@ import '../../shared/widgets/name_dialog.dart';
 import 'widgets/composer.dart';
 import 'widgets/item_card.dart';
 
+RelativeRect _menuPosition(BuildContext context, Offset globalPosition) {
+  final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
+  return RelativeRect.fromRect(
+    Rect.fromLTWH(globalPosition.dx, globalPosition.dy, 0, 0),
+    Offset.zero & overlay.size,
+  );
+}
+
 class ChatViewPanel extends ConsumerStatefulWidget {
   const ChatViewPanel({super.key, required this.chat, this.showBack = false});
 
@@ -113,20 +121,20 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
     ];
     final action = await showMenu<String>(
       context: context,
-      position: RelativeRect.fromLTRB(
-        details.globalPosition.dx,
-        details.globalPosition.dy,
-        0,
-        0,
-      ),
+      position: _menuPosition(context, details.globalPosition),
       items: items,
     );
     if (action == null || !mounted) return;
 
     switch (action) {
       case 'open':
+        final target = Uri.tryParse(item.url!);
+        if (target == null) {
+          _showSnack(s.openLinkFailed);
+          return;
+        }
         try {
-          await ref.read(urlOpenerProvider).open(Uri.parse(item.url!));
+          await ref.read(urlOpenerProvider).open(target);
         } catch (_) {
           if (mounted) _showSnack(s.openLinkFailed);
         }

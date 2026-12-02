@@ -16,13 +16,21 @@ class LinkPreviewCard extends ConsumerWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final url = item.url!;
-    final domain = item.domain ?? Uri.parse(url).host;
+    final uri = Uri.tryParse(url);
+    final parsedHost = uri?.host ?? '';
+    final domain = item.domain?.isNotEmpty == true
+        ? item.domain!
+        : parsedHost.isNotEmpty
+        ? parsedHost
+        : url;
     final title = item.title ?? item.domain ?? url;
-    final host = Uri.parse(url).host.toLowerCase();
+    final host = parsedHost.toLowerCase();
     final isYouTube =
         host == 'youtu.be' ||
-        host.endsWith('youtube.com') ||
-        host.endsWith('youtube-nocookie.com');
+        host == 'youtube.com' ||
+        host.endsWith('.youtube.com') ||
+        host == 'youtube-nocookie.com' ||
+        host.endsWith('.youtube-nocookie.com');
 
     return Material(
       color: scheme.surfaceContainerHighest.withValues(alpha: 0.35),
@@ -31,8 +39,16 @@ class LinkPreviewCard extends ConsumerWidget {
       child: InkWell(
         key: const Key('link-preview-card'),
         onTap: () async {
+          final target = Uri.tryParse(url);
+          if (target == null) {
+            if (context.mounted) {
+              ScaffoldMessenger.maybeOf(context)
+                  ?.showSnackBar(SnackBar(content: Text(s.openLinkFailed)));
+            }
+            return;
+          }
           try {
-            await ref.read(urlOpenerProvider).open(Uri.parse(url));
+            await ref.read(urlOpenerProvider).open(target);
           } catch (_) {
             if (context.mounted) {
               ScaffoldMessenger.maybeOf(context)

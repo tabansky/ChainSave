@@ -16,16 +16,20 @@ class LinkPreviewRepository {
     Uint8List? image,
     String? mimeType,
     required int fetchedAt,
-  }) => db
-      .into(db.linkPreviews)
-      .insertOnConflictUpdate(
-        LinkPreviewsCompanion.insert(
-          itemId: itemId,
-          image: Value(image),
-          mimeType: Value(mimeType),
-          fetchedAt: fetchedAt,
-        ),
-      );
+  }) async {
+    final keepImage = image == null;
+    final existing = keepImage ? await get(itemId) : null;
+    await db
+        .into(db.linkPreviews)
+        .insertOnConflictUpdate(
+          LinkPreviewsCompanion.insert(
+            itemId: itemId,
+            image: Value(keepImage ? existing?.image : image),
+            mimeType: Value(keepImage ? existing?.mimeType : mimeType),
+            fetchedAt: fetchedAt,
+          ),
+        );
+  }
 
   Future<void> delete(String itemId) =>
       (db.delete(db.linkPreviews)..where((t) => t.itemId.equals(itemId))).go();

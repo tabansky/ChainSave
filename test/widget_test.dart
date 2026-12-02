@@ -15,9 +15,11 @@ import 'package:favourites/core/settings/storage_limits.dart';
 import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
 import 'package:favourites/core/time/hlc.dart';
+import 'package:favourites/features/chats/chat_list_panel.dart';
 import 'package:favourites/features/chats/chats_screen.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -614,5 +616,200 @@ void main() {
     await tester.tap(find.text('Open link'));
     await tester.pumpAndSettle();
     expect(opener.opened, [Uri.parse('https://example.org/a')]);
+  });
+
+  testWidgets('chat menu rename updates the tile', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rename'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Renamed');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Renamed'), findsOneWidget);
+    expect(find.text('Development'), findsNothing);
+  });
+
+  testWidgets('chat menu delete confirms and clears the selection', (
+    tester,
+  ) async {
+    useWideWindow(tester);
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    final tile = find.descendant(
+      of: find.byType(ChatListPanel),
+      matching: find.text('Development'),
+    );
+    await tester.tap(tile, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await pumpRealAsync(tester);
+
+    expect(find.text('Pick a chat'), findsOneWidget);
+    expect(find.text('Development'), findsNothing);
+  });
+
+  testWidgets('chat context menu opens at the pointer', (tester) async {
+    useWideWindow(tester);
+    await pumpApp(tester);
+    final tile = find.descendant(
+      of: find.byType(ChatListPanel),
+      matching: find.text('Development'),
+    );
+    final point = tester.getCenter(tile);
+
+    await tester.tap(tile, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+
+    final menuLeft = tester.getTopLeft(find.text('Rename')).dx;
+    expect(menuLeft, lessThan(point.dx + 80));
+    expect(menuLeft, greaterThan(point.dx - 40));
+  });
+
+  testWidgets('text-only item menu hides link actions and copies the text', (
+    tester,
+  ) async {
+    final clipboard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    const text = 'SQLite + Drift for the local core. Encrypt with sqlite3mc.';
+    await tester.tap(find.text(text), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open link'), findsNothing);
+    expect(find.text('Copy link'), findsNothing);
+    expect(find.text('Refresh preview'), findsNothing);
+    expect(find.text('Copy text'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+
+    await tester.tap(find.text('Copy text'));
+    await tester.pumpAndSettle();
+    expect(clipboard, [text]);
+  });
+
+  testWidgets('item menu hides refresh when previews are off', (tester) async {
+    await pumpApp(tester, seed: (db) => seedPreviewCard(db, enabled: false));
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    final previewTitle = find.text('Preview title');
+    await tester.ensureVisible(previewTitle);
+    await tester.pumpAndSettle();
+    await tester.tap(previewTitle, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open link'), findsOneWidget);
+    expect(find.text('Copy link'), findsOneWidget);
+    expect(find.text('Refresh preview'), findsNothing);
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
+  testWidgets('deleting an item from its menu removes it', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    const text = 'SQLite + Drift for the local core. Encrypt with sqlite3mc.';
+    await tester.tap(find.text(text), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
+    await pumpRealAsync(tester);
+
+    expect(find.text(text), findsNothing);
+  });
+
+  testWidgets('a malformed item URL does not crash the chat view', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      seed: (db) async {
+        final items = ItemRepository(db, HlcClock(deviceId: 'test-device'));
+        final chat = (await db.select(db.chats).get()).firstWhere(
+          (chat) => chat.name == 'Development',
+        );
+        final item = await items.add(
+          chatId: chat.id,
+          url: Uri.parse('https://example.org/a'),
+        );
+        await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
+          const ItemsCompanion(url: Value('http://[::1'), domain: Value(null)),
+        );
+      },
+    );
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), isNull);
+    expect(find.text('http://[::1'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('link-preview-card')));
+    await tester.pumpAndSettle();
+    expect(find.text('Could not open link'), findsOneWidget);
+  });
+
+  testWidgets('only exact YouTube hosts get the play badge', (tester) async {
+    await pumpApp(
+      tester,
+      seed: (db) async {
+        final items = ItemRepository(db, HlcClock(deviceId: 'test-device'));
+        final chat = (await db.select(db.chats).get()).firstWhere(
+          (chat) => chat.name == 'Development',
+        );
+        await items.add(
+          chatId: chat.id,
+          url: Uri.parse('https://notyoutube.com/watch'),
+        );
+        await items.add(
+          chatId: chat.id,
+          url: Uri.parse('https://youtube.com/watch'),
+        );
+      },
+    );
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+  });
+
+  testWidgets('chat tile reports the click cursor to the mouse tracker', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+
+    await gesture.moveTo(tester.getCenter(find.text('Development')));
+    await tester.pump();
+
+    expect(
+      RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+      SystemMouseCursors.click,
+    );
   });
 }

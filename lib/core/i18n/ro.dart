@@ -124,12 +124,6 @@ class RoStrings extends AppStrings {
   @override
   String get languageSystem => 'Sistem';
   @override
-  String get english => 'Engleză';
-  @override
-  String get russian => 'Rusă';
-  @override
-  String get romanian => 'Română';
-  @override
   String get privacy => 'Confidențialitate';
   @override
   String get linkPreviews => 'Previzualizări linkuri';
@@ -144,10 +138,6 @@ class RoStrings extends AppStrings {
   String get maxFileSize => 'Dimensiune maximă fișier';
   @override
   String get yesterday => 'Ieri';
-  @override
-  String get switchToLightTheme => 'Comută la tema luminoasă';
-  @override
-  String get switchToDarkTheme => 'Comută la tema întunecată';
   @override
   String get couldNotSaveSettings => 'Nu s-a putut salva setările';
 

@@ -123,12 +123,6 @@ class RuStrings extends AppStrings {
   @override
   String get languageSystem => 'Системный';
   @override
-  String get english => 'Английский';
-  @override
-  String get russian => 'Русский';
-  @override
-  String get romanian => 'Румынский';
-  @override
   String get privacy => 'Приватность';
   @override
   String get linkPreviews => 'Предпросмотр ссылок';
@@ -143,10 +137,6 @@ class RuStrings extends AppStrings {
   String get maxFileSize => 'Макс. размер файла';
   @override
   String get yesterday => 'Вчера';
-  @override
-  String get switchToLightTheme => 'Переключить на светлую тему';
-  @override
-  String get switchToDarkTheme => 'Переключить на тёмную тему';
   @override
   String get couldNotSaveSettings => 'Не удалось сохранить настройки';
 

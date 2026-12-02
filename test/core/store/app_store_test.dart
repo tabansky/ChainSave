@@ -230,6 +230,31 @@ void main() {
     expect(previews.lastUrl, Uri.parse('https://example.org/a'));
   });
 
+  test(
+    'a metadata refresh without an image keeps the cached thumbnail',
+    () async {
+      final app = await open();
+      final chatId = developmentChatId();
+      final created = await app.addItem(
+        chatId: chatId,
+        url: Uri.parse('https://example.org/a'),
+      );
+      await waitFor(() => storedItem(chatId, created.id)?.imageBytes != null);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      previews.metadata = const LinkMetadata(
+        title: 'New title',
+        description: 'New description',
+      );
+      expect(await app.refreshLinkPreview(created.id), isTrue);
+
+      final item = storedItem(chatId, created.id)!;
+      expect(item.title, 'New title');
+      expect(item.imageBytes, [9]);
+      expect(item.imageMimeType, 'image/png');
+    },
+  );
+
   test('previews disabled skips fetching and leaves metadata empty', () async {
     await AppSettingsRepository(db).setLinkPreviews(false);
     final app = await open();

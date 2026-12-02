@@ -186,15 +186,14 @@ class ItemRepository {
         db.items,
       )..where((t) => t.id.equals(itemId))).getSingleOrNull();
       if (item == null) return;
-      final changed = await (db.update(
-        db.items,
-      )..where((t) => t.id.equals(itemId))).write(
-        ItemsCompanion(
-          deleted: const Value(true),
-          hlc: Value(_maxHlc(item.hlc, hlc)),
-          updatedAt: Value(item.updatedAt > now ? item.updatedAt : now),
-        ),
-      );
+      final changed =
+          await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
+            ItemsCompanion(
+              deleted: const Value(true),
+              hlc: Value(_maxHlc(item.hlc, hlc)),
+              updatedAt: Value(item.updatedAt > now ? item.updatedAt : now),
+            ),
+          );
       if (changed == 0) return;
       final attachments = await (db.select(
         db.attachments,
@@ -229,6 +228,12 @@ class ItemRepository {
       }
     });
   }
+
+  Future<bool> isLive(String itemId) async =>
+      (await (db.select(db.items)
+            ..where((t) => t.id.equals(itemId) & t.deleted.equals(false)))
+          .getSingleOrNull()) !=
+      null;
 
   Future<Set<String>> referencedBlobIds() async {
     final rows =
@@ -300,13 +305,13 @@ class ItemRepository {
       if (row == null || row.deleted) return false;
       final newTitle = title ?? row.title;
       final newDescription = description ?? row.description;
-      if (newTitle == row.title && newDescription == row.description) {
-        return false;
-      }
+      final titleChanged = newTitle != row.title;
+      final descriptionChanged = newDescription != row.description;
+      if (!titleChanged && !descriptionChanged) return false;
       final hlc = _maxHlc(row.hlc, clock.next().text);
       final fieldHlc = jsonDecode(row.fieldHlc) as Map<String, dynamic>;
-      fieldHlc['title'] = hlc;
-      fieldHlc['description'] = hlc;
+      if (titleChanged) fieldHlc['title'] = hlc;
+      if (descriptionChanged) fieldHlc['description'] = hlc;
       final tagRows = await (db.select(
         db.itemTags,
       )..where((t) => t.itemId.equals(itemId) & t.present.equals(true))).get();
@@ -324,14 +329,17 @@ class ItemRepository {
           for (final attachment in attachmentRows) attachment.fileName,
         ],
       );
+      final now = DateTime.now().millisecondsSinceEpoch;
       await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
         ItemsCompanion(
-          title: Value(newTitle),
-          description: Value(newDescription),
+          title: titleChanged ? Value(newTitle) : const Value.absent(),
+          description: descriptionChanged
+              ? Value(newDescription)
+              : const Value.absent(),
           hlc: Value(hlc),
           fieldHlc: Value(jsonEncode(fieldHlc)),
           searchText: Value(searchText),
-          updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
+          updatedAt: Value(row.updatedAt > now ? row.updatedAt : now),
         ),
       );
       await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [

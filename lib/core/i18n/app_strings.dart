@@ -69,9 +69,6 @@ abstract class AppStrings {
   String get themeDark;
   String get language;
   String get languageSystem;
-  String get english;
-  String get russian;
-  String get romanian;
   String get privacy;
   String get linkPreviews;
   String get linkPreviewsExplain;
@@ -79,8 +76,6 @@ abstract class AppStrings {
   String get attachments;
   String get maxFileSize;
   String get yesterday;
-  String get switchToLightTheme;
-  String get switchToDarkTheme;
   String get couldNotSaveSettings;
 
   String itemsSaved(int count);
@@ -90,6 +85,8 @@ abstract class AppStrings {
   String storageUsage(String used, String limit);
   String weekdayShort(int weekday);
 
+  // shortcut: a missing delegate silently yields English until the delegate is
+  // wired; remove this fallback once wiring is guaranteed.
   static AppStrings of(BuildContext context) =>
       Localizations.of<AppStrings>(context, AppStrings) ?? const EnStrings();
 }

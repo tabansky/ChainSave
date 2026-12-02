@@ -53,15 +53,16 @@ class HttpLinkPreviewService implements LinkPreviewService {
         url,
         accept: 'text/html,application/xhtml+xml',
       );
+      final mediaType = _mediaType(response.headers['content-type']);
       if (!_isSuccess(response.statusCode) ||
-          _mediaType(response.headers['content-type']) != 'text/html') {
+          (mediaType != 'text/html' && mediaType != 'application/xhtml+xml')) {
         return null;
       }
-      final htmlBytes = await _read(response);
-      if (htmlBytes.length > _maxHtmlBytes) return null;
+      final htmlBytes = await _read(response, _maxHtmlBytes);
+      if (htmlBytes == null) return null;
       final parsed = _parseLinkPreview(
         utf8.decode(htmlBytes, allowMalformed: true),
-        url,
+        response.request?.url ?? url,
       );
       if (parsed == null) return null;
 
@@ -87,8 +88,8 @@ class HttpLinkPreviewService implements LinkPreviewService {
       if (!_isSuccess(response.statusCode)) return null;
       final mimeType = _mediaType(response.headers['content-type']);
       if (!_imageTypes.contains(mimeType)) return null;
-      final bytes = await _read(response);
-      if (bytes.length > _maxImageBytes) return null;
+      final bytes = await _read(response, _maxImageBytes);
+      if (bytes == null) return null;
       return _FetchedImage(bytes, mimeType);
     } catch (_) {
       // A missing image should not discard otherwise usable metadata.
@@ -104,8 +105,22 @@ class HttpLinkPreviewService implements LinkPreviewService {
     return _client.send(request).timeout(timeout);
   }
 
-  Future<Uint8List> _read(http.StreamedResponse response) =>
-      response.stream.toBytes().timeout(timeout);
+  Future<Uint8List?> _read(http.StreamedResponse response, int maxBytes) async {
+    final contentLength = response.contentLength;
+    if (contentLength != null && contentLength > maxBytes) {
+      await response.stream.listen(null).cancel();
+      return null;
+    }
+    final bytes = BytesBuilder(copy: false);
+    await for (final chunk in response.stream.timeout(timeout)) {
+      if (bytes.length + chunk.length > maxBytes) {
+        // Leaving the loop cancels the subscription, aborting the download.
+        return null;
+      }
+      bytes.add(chunk);
+    }
+    return bytes.takeBytes();
+  }
 }
 
 class _FetchedImage {
@@ -154,23 +169,26 @@ _ParsedLink? _parseLinkPreview(String htmlSource, Uri baseUrl) {
   );
   final siteName = _limit(meta['og:site_name'], 300);
   final image = meta['og:image'] ?? meta['twitter:image'];
+  Uri? imageUrl;
+  if (image != null) {
+    try {
+      imageUrl = baseUrl.resolve(image);
+    } catch (_) {
+      // A malformed image URL must not discard the text metadata.
+      imageUrl = null;
+    }
+  }
 
   return _ParsedLink(
-    LinkMetadata(
-      title: title,
-      description: description,
-      siteName: siteName,
-    ),
-    image == null ? null : baseUrl.resolve(image),
+    LinkMetadata(title: title, description: description, siteName: siteName),
+    imageUrl,
   );
 }
 
 String? _limit(String? value, int maxLength) {
   final trimmed = value?.trim();
   if (trimmed == null || trimmed.isEmpty) return null;
-  return trimmed.length > maxLength
-      ? trimmed.substring(0, maxLength)
-      : trimmed;
+  return trimmed.length > maxLength ? trimmed.substring(0, maxLength) : trimmed;
 }
 
 class _ParsedLink {

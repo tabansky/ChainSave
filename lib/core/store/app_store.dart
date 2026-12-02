@@ -100,7 +100,7 @@ class AppStore extends AsyncNotifier<AppState> {
   }
 
   Future<void> deleteChat(String id) async {
-    for (final item in state.requireValue.itemsFor(id)) {
+    for (final item in state.value?.itemsFor(id) ?? const <Item>[]) {
       await _previews.delete(item.id);
     }
     await _chats.delete(id);
@@ -173,6 +173,8 @@ class AppStore extends AsyncNotifier<AppState> {
       if (url == null) return false;
       final metadata = await _previewService.fetch(Uri.parse(url));
       if (metadata == null) return false;
+      // The item may have been deleted while the fetch was in flight.
+      if (!await _items.isLive(itemId)) return false;
       if (metadata.title.isNotEmpty || metadata.description != null) {
         await _items.applyLinkPreview(
           itemId,
@@ -240,4 +242,6 @@ class AppStore extends AsyncNotifier<AppState> {
       _items.search(chatId, query);
 }
 
-final appStoreProvider = AsyncNotifierProvider<AppStore, AppState>(AppStore.new);
+final appStoreProvider = AsyncNotifierProvider<AppStore, AppState>(
+  AppStore.new,
+);

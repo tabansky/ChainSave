@@ -33,9 +33,8 @@ class SettingsScreen extends ConsumerWidget {
       padding: const EdgeInsets.only(bottom: 8),
       child: Text(
         title,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          color: Theme.of(context).colorScheme.primary,
-        ),
+        style: Theme.of(context).textTheme.titleSmall
+            ?.copyWith(color: Theme.of(context).colorScheme.primary),
       ),
     );
 
@@ -78,17 +77,16 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                       ],
                       selected: {settings.themeMode},
-                      onSelectionChanged: (selection) => save(
-                        () => controller.setThemeMode(selection.first),
-                      ),
+                      onSelectionChanged: (selection) =>
+                          save(() => controller.setThemeMode(selection.first)),
                     ),
                   ),
                   const SizedBox(height: 24),
                   sectionTitle(s.language),
                   languageTile(s.languageSystem, null),
-                  languageTile(s.english, AppLanguage.en),
-                  languageTile(s.russian, AppLanguage.ru),
-                  languageTile(s.romanian, AppLanguage.ro),
+                  languageTile(AppLanguage.en.nativeName, AppLanguage.en),
+                  languageTile(AppLanguage.ru.nativeName, AppLanguage.ru),
+                  languageTile(AppLanguage.ro.nativeName, AppLanguage.ro),
                   const SizedBox(height: 24),
                   sectionTitle(s.privacy),
                   SwitchListTile(
