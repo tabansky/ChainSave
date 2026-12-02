@@ -785,9 +785,19 @@ void main() {
           chatId: chat.id,
           url: Uri.parse('https://notyoutube.com/watch'),
         );
-        await items.add(
+        final youtube = await items.add(
           chatId: chat.id,
           url: Uri.parse('https://youtube.com/watch'),
+        );
+        // Both inserts can share a millisecond; force a deterministic order so
+        // the tall youtube card is first and stays inside the viewport.
+        await (db.update(db.items)..where((t) => t.id.equals(youtube.id)))
+            .write(
+          ItemsCompanion(
+            createdAt: Value(
+              DateTime.now().millisecondsSinceEpoch + 1000,
+            ),
+          ),
         );
       },
     );
