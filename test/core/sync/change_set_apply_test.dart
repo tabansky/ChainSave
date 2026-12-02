@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
 import 'package:favourites/core/repositories/item_repository.dart';
+import 'package:favourites/core/storage/stored_blob.dart';
 import 'package:favourites/core/sync/canonical_json.dart';
 import 'package:favourites/core/sync/change_set.dart';
 import 'package:favourites/core/sync/identity.dart';
@@ -41,6 +42,8 @@ void main() {
   late SyncCrypto crypto;
 
   setUpAll(() async {
+    // Two file databases per test produce an expected Drift warning.
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
     crypto = SyncCrypto(await SodiumInit.init());
   });
 
@@ -272,5 +275,182 @@ void main() {
     );
     expect(await receiverDb.select(receiverDb.items).get(), isEmpty);
     expect(await receiverDb.select(receiverDb.chats).get(), isEmpty);
+  });
+
+  test('tag remove-vs-add merges by HLC and keeps tombstones', () async {
+    final base = await applyBase();
+    Future<void> addAlpha(AppDatabase db) => db
+        .into(db.itemTags)
+        .insert(
+          ItemTagsCompanion.insert(
+            itemId: 'item-1',
+            tagNormalized: 'alpha',
+            tagName: 'alpha',
+            hlc: hlc5,
+          ),
+        );
+
+    await addAlpha(senderDb);
+    await addAlpha(receiverDb);
+
+    // The receiver renames at 11, after the sender's removal at 10.
+    await (receiverDb.update(
+      receiverDb.itemTags,
+    )..where((t) => t.itemId.equals('item-1'))).write(
+      ItemTagsCompanion(tagName: const Value('Alpha'), hlc: Value(hlc11)),
+    );
+    await (senderDb.update(
+      senderDb.itemTags,
+    )..where((t) => t.itemId.equals('item-1'))).write(
+      ItemTagsCompanion(present: const Value(false), hlc: Value(hlc10)),
+    );
+    await markDirty(senderDb, 'item', 'item-1');
+
+    final set = await build(senderDb, baseStateHash: base.newStateHash);
+    final result = await apply(receiverDb, set);
+
+    expect(result.mergedStateHash, isNot(set.newStateHash));
+    final kept = await receiverDb.select(receiverDb.itemTags).getSingle();
+    expect(kept.present, isTrue);
+    expect(kept.tagName, 'Alpha');
+    expect(kept.hlc, hlc11);
+
+    // A receiver that only sees the removal keeps the row as a tombstone.
+    final plain = await bareDatabase();
+    await apply(plain, base);
+    await addAlpha(plain);
+    final plainResult = await apply(plain, set);
+
+    expect(plainResult.mergedStateHash, set.newStateHash);
+    final tombstone = await plain.select(plain.itemTags).getSingle();
+    expect(tombstone.present, isFalse);
+    expect(tombstone.tagName, 'alpha');
+  });
+
+  test('attachment metadata applies without downloading bytes', () async {
+    final chat = await senderChats.create('Files');
+    final blob = StoredBlob(
+      id: 'blob-1',
+      fileName: 'holiday-photo.png',
+      path: 'holiday-photo.png',
+      sizeBytes: 3,
+      sha256: 'ab' * 32,
+      key: Uint8List.fromList(List.filled(32, 7)),
+    );
+    final item = await senderItems.add(chatId: chat.id, attachments: [blob]);
+
+    final set = await build(senderDb, baseStateHash: emptyStateHash);
+    final result = await apply(receiverDb, set);
+
+    expect(result.mergedStateHash, set.newStateHash);
+    final meta = await receiverDb.select(receiverDb.blobMeta).getSingle();
+    expect(meta.id, 'blob-1');
+    expect(meta.sha256, 'ab' * 32);
+    expect(meta.key, List.filled(32, 7));
+    expect(meta.originDeviceId, identity.deviceId);
+    expect(await receiverDb.select(receiverDb.blobs).get(), isEmpty);
+    final attachment = await receiverDb
+        .select(receiverDb.attachments)
+        .getSingle();
+    expect(attachment.itemId, item.id);
+    expect(attachment.deleted, isFalse);
+    final fts = await receiverDb
+        .customSelect(
+          'SELECT search_text FROM items_fts WHERE item_id = ?',
+          variables: [Variable.withString(item.id)],
+        )
+        .getSingle();
+    expect(fts.read<String>('search_text'), contains('holiday-photo.png'));
+  });
+
+  test('chat tombstone cascades to items and attachments', () async {
+    final chat = await senderChats.create('Dev');
+    final item = await senderItems.add(
+      chatId: chat.id,
+      text: 'x',
+      attachments: [
+        StoredBlob(
+          id: 'blob-1',
+          fileName: 'a.bin',
+          path: 'a.bin',
+          sizeBytes: 1,
+          sha256: 'ab' * 32,
+          key: Uint8List.fromList(List.filled(32, 7)),
+        ),
+      ],
+    );
+    final base = await build(senderDb, baseStateHash: emptyStateHash);
+    expect((await apply(receiverDb, base)).mergedStateHash, base.newStateHash);
+
+    await senderChats.delete(chat.id);
+    // Send only the chat entity: the receiver must mirror the sender cascade.
+    await (senderDb.delete(senderDb.syncDirty)..where(
+          (t) =>
+              t.entityType.equals('item') | t.entityType.equals('attachment'),
+        ))
+        .go();
+    final set = await build(senderDb, baseStateHash: base.newStateHash);
+    expect(set.deltaEntities.map((e) => e.type), ['chat']);
+
+    final result = await apply(receiverDb, set);
+
+    expect(result.mergedStateHash, set.newStateHash);
+    final itemRow = await (receiverDb.select(
+      receiverDb.items,
+    )..where((t) => t.id.equals(item.id))).getSingle();
+    expect(itemRow.deleted, isTrue);
+    final attachment = await receiverDb
+        .select(receiverDb.attachments)
+        .getSingle();
+    expect(attachment.deleted, isTrue);
+    final fts = await receiverDb
+        .customSelect(
+          'SELECT item_id FROM items_fts WHERE item_id = ?',
+          variables: [Variable.withString(item.id)],
+        )
+        .get();
+    expect(fts, isEmpty);
+  });
+
+  test('applying the same change set twice is a no-op', () async {
+    final chat = await senderChats.create('Dev');
+    await senderItems.add(
+      chatId: chat.id,
+      text: 'Привет 👋',
+      tags: ['flutter'],
+      attachments: [
+        StoredBlob(
+          id: 'blob-1',
+          fileName: 'a.bin',
+          path: 'a.bin',
+          sizeBytes: 1,
+          sha256: 'ab' * 32,
+          key: Uint8List.fromList(List.filled(32, 7)),
+        ),
+      ],
+    );
+    final set = await build(senderDb, baseStateHash: emptyStateHash);
+
+    final first = await apply(receiverDb, set);
+    final second = await apply(receiverDb, set);
+
+    expect(first.changed, isTrue);
+    expect(await receiverDb.select(receiverDb.syncDirty).get(), isEmpty);
+    expect(second.changed, isFalse);
+    expect(second.mergedStateHash, first.mergedStateHash);
+  });
+
+  test('cyrillic and emoji text is searchable after apply', () async {
+    final chat = await senderChats.create('Dev');
+    await senderItems.add(chatId: chat.id, text: 'Привет 👋');
+    final set = await build(senderDb, baseStateHash: emptyStateHash);
+    await apply(receiverDb, set);
+
+    final items = ItemRepository(
+      receiverDb,
+      HlcClock(deviceId: identity.deviceId),
+    );
+    final found = await items.search(chat.id, 'привет');
+    expect(found.single.text, 'Привет 👋');
   });
 }

@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import '../db/app_database.dart';
 import '../ids/ids.dart';
+import '../search/search_text.dart';
 import '../time/hlc.dart';
 import 'canonical_json.dart';
 import 'entity_payload.dart';
@@ -410,30 +411,59 @@ Future<ApplyResult> _applyChangeSet(
   }
 
   var changed = false;
+  final cascades = <({String chatId, String hlc, int updatedAt})>[];
+  final ftsItems = <String>{};
   // Dependency order regardless of how the sender sorted the entities.
   final ordered = [
     ...parsed.where((e) => e.delta.type == 'chat'),
     ...parsed.where((e) => e.delta.type == 'item'),
-    // Attachments, tags, cascades and FTS arrive in Task 8.
     ...parsed.where((e) => e.delta.type == 'attachment'),
   ];
   for (final entity in ordered) {
-    final applied = switch (entity.delta.type) {
-      'chat' => await _applyChat(
-        db,
-        entity.delta,
-        entity.payload,
-        identity.spaceHashKey,
-      ),
-      'item' => await _applyItem(
-        db,
-        entity.delta,
-        entity.payload,
-        identity.spaceHashKey,
-      ),
-      _ => false,
-    };
-    changed = applied || changed;
+    switch (entity.delta.type) {
+      case 'chat':
+        final applied = await _applyChat(
+          db,
+          entity.delta,
+          entity.payload,
+          identity.spaceHashKey,
+        );
+        changed = applied.changed || changed;
+        if (applied.deleted) {
+          cascades.add((
+            chatId: entity.delta.id,
+            hlc: entity.payload['hlc'] as String,
+            updatedAt: entity.payload['updatedAt'] as int,
+          ));
+        }
+      case 'item':
+        changed =
+            await _applyItem(
+              db,
+              entity.delta,
+              entity.payload,
+              identity.spaceHashKey,
+            ) ||
+            changed;
+        ftsItems.add(entity.delta.id);
+      case 'attachment':
+        changed =
+            await _applyAttachment(db, entity.delta, entity.payload) || changed;
+        ftsItems.add(entity.payload['itemId'] as String);
+    }
+  }
+
+  for (final cascade in cascades) {
+    final cascaded = await _cascadeChatTombstone(db, cascade);
+    changed = cascaded.changed || changed;
+    ftsItems.addAll(cascaded.itemIds);
+  }
+
+  // Rebuild only when something changed so a repeat apply writes nothing.
+  if (changed) {
+    for (final itemId in ftsItems) {
+      await _rebuildItemFts(db, itemId);
+    }
   }
 
   final after = await buildSyncManifestInTransaction(
@@ -468,7 +498,7 @@ void _requireNotFuture(String? value, DateTime now) {
   }
 }
 
-Future<bool> _applyChat(
+Future<({bool changed, bool deleted})> _applyChat(
   AppDatabase db,
   ManifestEntity delta,
   Map<String, Object?> payload,
@@ -499,7 +529,7 @@ Future<bool> _applyChat(
             updatedAt: updatedAt,
           ),
         );
-    return true;
+    return (changed: true, deleted: deleted);
   }
 
   final localFields = _fieldHlcMap(local.fieldHlc);
@@ -513,7 +543,7 @@ Future<bool> _applyChat(
     if (local.deleted &&
         local.hlc == mergedHlc &&
         local.updatedAt == mergedUpdatedAt) {
-      return false;
+      return (changed: false, deleted: true);
     }
     await (db.update(db.chats)..where((t) => t.id.equals(delta.id))).write(
       ChatsCompanion(
@@ -522,7 +552,7 @@ Future<bool> _applyChat(
         updatedAt: Value(mergedUpdatedAt),
       ),
     );
-    return true;
+    return (changed: true, deleted: true);
   }
 
   final mergedFields = {...localFields};
@@ -544,7 +574,7 @@ Future<bool> _applyChat(
       _sameFieldMap(mergedFields, localFields) &&
       local.hlc == mergedHlc &&
       local.updatedAt == mergedUpdatedAt) {
-    return false;
+    return (changed: false, deleted: false);
   }
   await (db.update(db.chats)..where((t) => t.id.equals(delta.id))).write(
     ChatsCompanion(
@@ -555,7 +585,7 @@ Future<bool> _applyChat(
       updatedAt: Value(mergedUpdatedAt),
     ),
   );
-  return true;
+  return (changed: true, deleted: false);
 }
 
 Future<bool> _applyItem(
@@ -591,6 +621,7 @@ Future<bool> _applyItem(
             updatedAt: updatedAt,
           ),
         );
+    await _applyTags(db, delta.id, payload['tags']);
     return true;
   }
 
@@ -616,9 +647,13 @@ Future<bool> _applyItem(
     return true;
   }
 
-  // shortcut: item tags are not merged until Task 8, so the local version
-  // hash used for an equal-HLC tie ignores them.
-  final localVersionHash = itemSyncEntity(local).versionHash(spaceHashKey);
+  final localTags = await (db.select(
+    db.itemTags,
+  )..where((t) => t.itemId.equals(delta.id))).get();
+  final localVersionHash = itemSyncEntity(
+    local,
+    tags: localTags,
+  ).versionHash(spaceHashKey);
   final incomingDeviceId = Hlc.parse(hlc).deviceId;
   final localDeviceId = Hlc.parse(local.hlc).deviceId;
   final mergedFields = {...localFields};
@@ -658,29 +693,325 @@ Future<bool> _applyItem(
     mergedFields['domain'] = incomingFields['domain']!;
   }
 
-  if (text == local.itemText &&
-      url == local.url &&
-      title == local.title &&
-      description == local.description &&
-      domain == local.domain &&
-      _sameFieldMap(mergedFields, localFields) &&
-      local.hlc == mergedHlc &&
-      local.updatedAt == mergedUpdatedAt) {
+  final fieldsChanged =
+      text != local.itemText ||
+      url != local.url ||
+      title != local.title ||
+      description != local.description ||
+      domain != local.domain ||
+      !_sameFieldMap(mergedFields, localFields) ||
+      local.hlc != mergedHlc ||
+      local.updatedAt != mergedUpdatedAt;
+  if (fieldsChanged) {
+    await (db.update(db.items)..where((t) => t.id.equals(delta.id))).write(
+      ItemsCompanion(
+        itemText: Value(text),
+        url: Value(url),
+        title: Value(title),
+        description: Value(description),
+        domain: Value(domain),
+        hlc: Value(mergedHlc),
+        fieldHlc: Value(jsonEncode(mergedFields)),
+        updatedAt: Value(mergedUpdatedAt),
+      ),
+    );
+  }
+  final tagsChanged = await _applyTags(db, delta.id, payload['tags']);
+  return fieldsChanged || tagsChanged;
+}
+
+/// Tags are LWW per `(itemId, normalized)` and rows are never deleted: a
+/// removal leaves a `present=false` tombstone.
+Future<bool> _applyTags(AppDatabase db, String itemId, Object? raw) async {
+  if (raw == null) return false;
+  if (raw is! List) throw ChangeSetException('item tags must be a list');
+  final incoming = <String, ({String name, String hlc, bool present})>{};
+  for (final entry in raw) {
+    if (entry is! Map) throw ChangeSetException('item tag must be an object');
+    final normalized = entry['normalized'];
+    final name = entry['name'];
+    final hlc = entry['hlc'];
+    final present = entry['present'] ?? true;
+    if (normalized is! String ||
+        name is! String ||
+        hlc is! String ||
+        present is! bool) {
+      throw ChangeSetException('item tag fields are invalid');
+    }
+    incoming[normalized] = (name: name, hlc: hlc, present: present);
+  }
+  if (incoming.isEmpty) return false;
+
+  final local = await (db.select(
+    db.itemTags,
+  )..where((t) => t.itemId.equals(itemId))).get();
+  final byKey = {for (final tag in local) tag.tagNormalized: tag};
+  var changed = false;
+  for (final entry in incoming.entries) {
+    final tag = entry.value;
+    final existing = byKey[entry.key];
+    if (existing == null) {
+      await db
+          .into(db.itemTags)
+          .insert(
+            ItemTagsCompanion.insert(
+              itemId: itemId,
+              tagNormalized: entry.key,
+              tagName: tag.name,
+              present: Value(tag.present),
+              hlc: tag.hlc,
+            ),
+          );
+      changed = true;
+    } else if (tag.hlc.compareTo(existing.hlc) > 0) {
+      await (db.update(db.itemTags)..where(
+            (t) => t.itemId.equals(itemId) & t.tagNormalized.equals(entry.key),
+          ))
+          .write(
+            ItemTagsCompanion(
+              tagName: Value(tag.name),
+              present: Value(tag.present),
+              hlc: Value(tag.hlc),
+            ),
+          );
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+/// Applies attachment metadata and its canonical blob reference. Bytes are
+/// never fetched: `blob_meta` is the durable reference and `blobs` stays local.
+Future<bool> _applyAttachment(
+  AppDatabase db,
+  ManifestEntity delta,
+  Map<String, Object?> payload,
+) async {
+  final itemId = payload['itemId'] as String;
+  final kind = payload['kind'] as String;
+  final fileName = payload['fileName'] as String;
+  final mimeType = payload['mimeType'] as String?;
+  final sizeBytes = payload['sizeBytes'] as int;
+  final blobId = payload['blobId'] as String;
+  final width = payload['width'] as int?;
+  final height = payload['height'] as int?;
+  final durationMs = payload['durationMs'] as int?;
+  final hlc = payload['hlc'] as String;
+  final deleted = payload['deleted'] as bool? ?? false;
+  final createdAt = payload['createdAt'] as int;
+
+  final local = await _one(
+    db.select(db.attachments)..where((t) => t.id.equals(delta.id)),
+  );
+
+  var writeBlobMeta = false;
+  var changed = false;
+  if (local == null) {
+    writeBlobMeta = true;
+    changed = true;
+    await db
+        .into(db.attachments)
+        .insert(
+          AttachmentsCompanion.insert(
+            id: delta.id,
+            itemId: itemId,
+            kind: kind,
+            fileName: fileName,
+            mimeType: Value(mimeType),
+            sizeBytes: sizeBytes,
+            blobId: blobId,
+            width: Value(width),
+            height: Value(height),
+            durationMs: Value(durationMs),
+            hlc: hlc,
+            deleted: Value(deleted),
+            createdAt: createdAt,
+          ),
+        );
+  } else if (local.deleted || deleted) {
+    final mergedHlc = _maxHlc(local.hlc, hlc);
+    if (!(local.deleted && local.hlc == mergedHlc)) {
+      await (db.update(
+        db.attachments,
+      )..where((t) => t.id.equals(delta.id))).write(
+        AttachmentsCompanion(deleted: const Value(true), hlc: Value(mergedHlc)),
+      );
+      changed = true;
+    }
+  } else if (hlc.compareTo(local.hlc) > 0) {
+    writeBlobMeta = true;
+    changed = true;
+    await (db.update(
+      db.attachments,
+    )..where((t) => t.id.equals(delta.id))).write(
+      AttachmentsCompanion(
+        itemId: Value(itemId),
+        kind: Value(kind),
+        fileName: Value(fileName),
+        mimeType: Value(mimeType),
+        sizeBytes: Value(sizeBytes),
+        blobId: Value(blobId),
+        width: Value(width),
+        height: Value(height),
+        durationMs: Value(durationMs),
+        hlc: Value(hlc),
+        createdAt: Value(createdAt),
+      ),
+    );
+  }
+
+  if (writeBlobMeta) {
+    changed =
+        await _upsertBlobMeta(db, blobId: blobId, payload: payload) || changed;
+  }
+  return changed;
+}
+
+Future<bool> _upsertBlobMeta(
+  AppDatabase db, {
+  required String blobId,
+  required Map<String, Object?> payload,
+}) async {
+  final sha256 = payload['blobSha256'] as String;
+  final key = _decodeBlobKey(payload['blobKey'] as String);
+  final originDeviceId = payload['originDeviceId'] as String?;
+  final sizeBytes = payload['sizeBytes'] as int;
+
+  final existing = await _one(
+    db.select(db.blobMeta)..where((t) => t.id.equals(blobId)),
+  );
+  if (existing != null &&
+      existing.sha256 == sha256 &&
+      existing.sizeBytes == sizeBytes &&
+      existing.originDeviceId == originDeviceId &&
+      _sameBytes(existing.key, key)) {
     return false;
   }
-  await (db.update(db.items)..where((t) => t.id.equals(delta.id))).write(
-    ItemsCompanion(
-      itemText: Value(text),
-      url: Value(url),
-      title: Value(title),
-      description: Value(description),
-      domain: Value(domain),
-      hlc: Value(mergedHlc),
-      fieldHlc: Value(jsonEncode(mergedFields)),
-      updatedAt: Value(mergedUpdatedAt),
-    ),
-  );
+  await db
+      .into(db.blobMeta)
+      .insertOnConflictUpdate(
+        BlobMetaCompanion.insert(
+          id: blobId,
+          sha256: sha256,
+          sizeBytes: sizeBytes,
+          key: key,
+          originDeviceId: Value(originDeviceId),
+        ),
+      );
   return true;
+}
+
+Uint8List _decodeBlobKey(String hex) {
+  final bytes = _tryDecodeHex(hex);
+  if (bytes == null) throw ChangeSetException('blobKey is not valid hex');
+  return Uint8List.fromList(bytes);
+}
+
+bool _sameBytes(List<int> a, List<int> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
+}
+
+/// Mirrors the sender's local cascade: every child of a deleted chat becomes
+/// a tombstone with the deletion HLC.
+Future<({bool changed, List<String> itemIds})> _cascadeChatTombstone(
+  AppDatabase db,
+  ({String chatId, String hlc, int updatedAt}) cascade,
+) async {
+  final items = await (db.select(
+    db.items,
+  )..where((t) => t.chatId.equals(cascade.chatId))).get();
+  final itemIds = [for (final item in items) item.id];
+  var changed = false;
+  for (final item in items) {
+    final mergedHlc = _maxHlc(item.hlc, cascade.hlc);
+    final mergedUpdatedAt = item.updatedAt > cascade.updatedAt
+        ? item.updatedAt
+        : cascade.updatedAt;
+    if (item.deleted &&
+        item.hlc == mergedHlc &&
+        item.updatedAt == mergedUpdatedAt) {
+      continue;
+    }
+    await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
+      ItemsCompanion(
+        deleted: const Value(true),
+        hlc: Value(mergedHlc),
+        updatedAt: Value(mergedUpdatedAt),
+      ),
+    );
+    changed = true;
+  }
+
+  if (itemIds.isNotEmpty) {
+    final attachments = await (db.select(
+      db.attachments,
+    )..where((t) => t.itemId.isIn(itemIds))).get();
+    for (final attachment in attachments) {
+      final mergedHlc = _maxHlc(attachment.hlc, cascade.hlc);
+      if (attachment.deleted && attachment.hlc == mergedHlc) continue;
+      await (db.update(
+        db.attachments,
+      )..where((t) => t.id.equals(attachment.id))).write(
+        AttachmentsCompanion(deleted: const Value(true), hlc: Value(mergedHlc)),
+      );
+      changed = true;
+    }
+  }
+  return (changed: changed, itemIds: itemIds);
+}
+
+/// Rebuilds the item's denormalized search text from live tags and
+/// attachments. A tombstoned or missing item loses its FTS row.
+Future<void> _rebuildItemFts(AppDatabase db, String itemId) async {
+  final item = await _one(
+    db.select(db.items)..where((t) => t.id.equals(itemId)),
+  );
+  if (item == null || item.deleted) {
+    await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [
+      itemId,
+    ]);
+    return;
+  }
+
+  final tags = await (db.select(
+    db.itemTags,
+  )..where((t) => t.itemId.equals(itemId) & t.present.equals(true))).get();
+  final attachments = await (db.select(
+    db.attachments,
+  )..where((t) => t.itemId.equals(itemId) & t.deleted.equals(false))).get();
+  final searchText = buildSearchText(
+    text: item.itemText,
+    url: item.url,
+    title: item.title,
+    description: item.description,
+    domain: item.domain,
+    tags: [for (final tag in tags) tag.tagName],
+    fileNames: [for (final attachment in attachments) attachment.fileName],
+  );
+
+  if (item.searchText != searchText) {
+    await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
+      ItemsCompanion(searchText: Value(searchText)),
+    );
+  }
+  final existing = await db
+      .customSelect(
+        'SELECT search_text FROM items_fts WHERE item_id = ?',
+        variables: [Variable.withString(itemId)],
+      )
+      .getSingleOrNull();
+  if (existing != null && existing.read<String>('search_text') == searchText) {
+    return;
+  }
+  await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [itemId]);
+  await db.customStatement(
+    'INSERT INTO items_fts(item_id, search_text) VALUES (?, ?)',
+    [itemId, searchText],
+  );
 }
 
 /// Field-level LWW: newer HLC wins, then the larger version hash, then the
