@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -11,6 +12,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 const _key = '000102030405060708090a0b0c0d0e0f'
     '101112131415161718191a1b1c1d1e1f';
+
+Future<Set<String>> _dirtyTypes(AppDatabase db) async {
+  final rows = await db.select(db.syncDirty).get();
+  return rows.map((d) => '${d.entityType}:${d.entityId}').toSet();
+}
 
 void main() {
   late Directory tempDir;
@@ -104,5 +110,48 @@ void main() {
       snapshot.blobs.map((blob) => blob.id),
       containsAll(['blob-ref', 'blob-orphan']),
     );
+  });
+
+  test('item add and delete enqueue attachments', () async {
+    final chat = await chats.create('Dev');
+    final blob = StoredBlob(
+      id: 'blob-att',
+      fileName: 'note.txt',
+      path: 'blob-att.bin',
+      sizeBytes: 1,
+      sha256: 'c' * 64,
+      key: Uint8List.fromList(List.filled(32, 3)),
+    );
+    final item = await items.add(
+      chatId: chat.id,
+      text: 'x',
+      attachments: [blob],
+    );
+    final attachment = (await db.select(db.attachments).getSingle()).id;
+    expect(
+      await _dirtyTypes(db),
+      containsAll(['item:${item.id}', 'attachment:$attachment']),
+    );
+    await db.delete(db.syncDirty).go();
+    await items.delete(item.id);
+    expect(
+      await _dirtyTypes(db),
+      containsAll(['item:${item.id}', 'attachment:$attachment']),
+    );
+  });
+
+  test('item add records field HLCs', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      text: 'x',
+      url: Uri.parse('https://a.dev'),
+    );
+    final row = await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle();
+    final fields = jsonDecode(row.fieldHlc) as Map;
+    expect(fields.keys, containsAll(['text', 'url', 'domain']));
+    expect(fields.values.every((v) => v is String), isTrue);
   });
 }

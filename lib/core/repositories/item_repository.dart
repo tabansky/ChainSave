@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart';
 
 import '../db/app_database.dart';
@@ -54,6 +56,11 @@ class ItemRepository {
       tags: normalizedTags,
       fileNames: [for (final blob in attachments) blob.fileName],
     );
+    final fieldHlc = jsonEncode({
+      if (itemText != null) 'text': hlc,
+      if (url != null) 'url': hlc,
+      if (url != null) 'domain': hlc,
+    });
     final stored = [
       for (final blob in attachments)
         Attachment(
@@ -76,6 +83,7 @@ class ItemRepository {
               domain: Value(url?.host),
               searchText: Value(searchText),
               hlc: hlc,
+              fieldHlc: Value(fieldHlc),
               createdAt: nowMs,
               updatedAt: nowMs,
             ),
@@ -142,7 +150,19 @@ class ItemRepository {
       );
       await db
           .into(db.syncDirty)
-          .insert(SyncDirtyCompanion.insert(entityType: 'item', entityId: id));
+          .insertOnConflictUpdate(
+            SyncDirtyCompanion.insert(entityType: 'item', entityId: id),
+          );
+      for (final attachment in stored) {
+        await db
+            .into(db.syncDirty)
+            .insertOnConflictUpdate(
+              SyncDirtyCompanion.insert(
+                entityType: 'attachment',
+                entityId: attachment.id,
+              ),
+            );
+      }
     });
     return Item(
       id: id,
@@ -159,6 +179,11 @@ class ItemRepository {
   Future<void> delete(String itemId) async {
     final now = DateTime.now().millisecondsSinceEpoch;
     await db.transaction(() async {
+      final attachmentIds = await (db.selectOnly(db.attachments)
+            ..addColumns([db.attachments.id])
+            ..where(db.attachments.itemId.equals(itemId)))
+          .map((r) => r.read(db.attachments.id)!)
+          .get();
       await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
         ItemsCompanion(deleted: const Value(true), updatedAt: Value(now)),
       );
@@ -172,6 +197,16 @@ class ItemRepository {
           .insertOnConflictUpdate(
             SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
           );
+      for (final attachmentId in attachmentIds) {
+        await db
+            .into(db.syncDirty)
+            .insertOnConflictUpdate(
+              SyncDirtyCompanion.insert(
+                entityType: 'attachment',
+                entityId: attachmentId,
+              ),
+            );
+      }
     });
   }
 

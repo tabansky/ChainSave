@@ -43,6 +43,11 @@ class ChatRepository {
             updatedAt: now,
           ),
         );
+    await db
+        .into(db.syncDirty)
+        .insertOnConflictUpdate(
+          SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
+        );
     return Chat(id: id, name: trimmed);
   }
 
@@ -61,6 +66,11 @@ class ChatRepository {
         updatedAt: Value(DateTime.now().millisecondsSinceEpoch),
       ),
     );
+    await db
+        .into(db.syncDirty)
+        .insertOnConflictUpdate(
+          SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
+        );
   }
 
   Future<void> delete(String id) async {
@@ -74,6 +84,13 @@ class ChatRepository {
             ..where(db.items.chatId.equals(id)))
           .map((r) => r.read(db.items.id)!)
           .get();
+      final attachmentIds = itemIds.isEmpty
+          ? <String>[]
+          : await (db.selectOnly(db.attachments)
+                ..addColumns([db.attachments.id])
+                ..where(db.attachments.itemId.isIn(itemIds)))
+              .map((r) => r.read(db.attachments.id)!)
+              .get();
       await (db.update(db.chats)..where((t) => t.id.equals(id)))
           .write(ChatsCompanion(deleted: const Value(true), updatedAt: Value(now)));
       await (db.update(db.items)..where((t) => t.chatId.equals(id)))
@@ -85,6 +102,28 @@ class ChatRepository {
       }
       for (final itemId in itemIds) {
         await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [itemId]);
+      }
+      await db
+          .into(db.syncDirty)
+          .insertOnConflictUpdate(
+            SyncDirtyCompanion.insert(entityType: 'chat', entityId: id),
+          );
+      for (final itemId in itemIds) {
+        await db
+            .into(db.syncDirty)
+            .insertOnConflictUpdate(
+              SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
+            );
+      }
+      for (final attachmentId in attachmentIds) {
+        await db
+            .into(db.syncDirty)
+            .insertOnConflictUpdate(
+              SyncDirtyCompanion.insert(
+                entityType: 'attachment',
+                entityId: attachmentId,
+              ),
+            );
       }
     });
   }
