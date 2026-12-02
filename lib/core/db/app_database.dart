@@ -96,7 +96,9 @@ class AppDatabase extends _$AppDatabase {
         nameNormalized: 'saved',
         isSaved: const Value(true),
         hlc: hlc,
-        createdAt: now,
+        // Deterministic so devices sharing a space converge (createdAt is not
+        // an LWW field).
+        createdAt: 0,
         updatedAt: now,
       ),
     );

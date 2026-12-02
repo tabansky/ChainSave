@@ -1,6 +1,6 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:drift/drift.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/db/open_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
@@ -136,5 +136,45 @@ void main() {
       )..where((t) => t.id.equals(attachment))).getSingle()).hlc,
       isNot(attachmentHlc),
     );
+  });
+
+  test('chat delete never lowers a peer tombstone stamp', () async {
+    final chat = await repo.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      text: 'x',
+      attachments: [_blob()],
+    );
+    final attachment = (await db.select(db.attachments).getSingle()).id;
+    final peerHlc = Hlc(DateTime.now().millisecondsSinceEpoch + 600000, 0, 'peer').text;
+    final peerUpdatedAt = DateTime.now().millisecondsSinceEpoch + 600000;
+    await (db.update(db.chats)..where((t) => t.id.equals(chat.id))).write(
+      ChatsCompanion(hlc: Value(peerHlc), updatedAt: Value(peerUpdatedAt)),
+    );
+    await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
+      ItemsCompanion(hlc: Value(peerHlc), updatedAt: Value(peerUpdatedAt)),
+    );
+    await (db.update(db.attachments)..where((t) => t.id.equals(attachment)))
+        .write(AttachmentsCompanion(hlc: Value(peerHlc)));
+
+    await repo.delete(chat.id);
+
+    final chatRow = await (db.select(
+      db.chats,
+    )..where((t) => t.id.equals(chat.id))).getSingle();
+    final itemRow = await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle();
+    final attachmentRow = await (db.select(
+      db.attachments,
+    )..where((t) => t.id.equals(attachment))).getSingle();
+    expect(chatRow.deleted, isTrue);
+    expect(chatRow.hlc, peerHlc);
+    expect(chatRow.updatedAt, peerUpdatedAt);
+    expect(itemRow.deleted, isTrue);
+    expect(itemRow.hlc, peerHlc);
+    expect(itemRow.updatedAt, peerUpdatedAt);
+    expect(attachmentRow.deleted, isTrue);
+    expect(attachmentRow.hlc, peerHlc);
   });
 }

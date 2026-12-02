@@ -621,24 +621,6 @@ Future<({bool changed, bool deleted})> _applyChat(
   final mergedUpdatedAt = local.updatedAt > updatedAt
       ? local.updatedAt
       : updatedAt;
-
-  // Tombstones win over live edits on either side; keep the latest stamps.
-  if (local.deleted || deleted) {
-    if (local.deleted &&
-        local.hlc == mergedHlc &&
-        local.updatedAt == mergedUpdatedAt) {
-      return (changed: false, deleted: true);
-    }
-    await (db.update(db.chats)..where((t) => t.id.equals(delta.id))).write(
-      ChatsCompanion(
-        deleted: const Value(true),
-        hlc: Value(mergedHlc),
-        updatedAt: Value(mergedUpdatedAt),
-      ),
-    );
-    return (changed: true, deleted: true);
-  }
-
   final mergedFields = {...localFields};
   var mergedName = local.name;
   if (_incomingWins(
@@ -653,23 +635,28 @@ Future<({bool changed, bool deleted})> _applyChat(
     mergedFields['name'] = incomingFields['name']!;
   }
 
+  // Tombstones win over live edits on either side, but the mutable payload
+  // still merges so both sides converge on the same version.
+  final tombstoned = local.deleted || deleted;
   final nameChanged = mergedName != local.name;
   if (!nameChanged &&
+      tombstoned == local.deleted &&
       _sameFieldMap(mergedFields, localFields) &&
       local.hlc == mergedHlc &&
       local.updatedAt == mergedUpdatedAt) {
-    return (changed: false, deleted: false);
+    return (changed: false, deleted: tombstoned);
   }
   await (db.update(db.chats)..where((t) => t.id.equals(delta.id))).write(
     ChatsCompanion(
       name: Value(mergedName),
       nameNormalized: Value(mergedName.toLowerCase()),
+      deleted: Value(tombstoned),
       hlc: Value(mergedHlc),
       fieldHlc: Value(jsonEncode(mergedFields)),
       updatedAt: Value(mergedUpdatedAt),
     ),
   );
-  return (changed: true, deleted: false);
+  return (changed: true, deleted: tombstoned);
 }
 
 Future<bool> _applyItem(
@@ -714,22 +701,6 @@ Future<bool> _applyItem(
   final mergedUpdatedAt = local.updatedAt > updatedAt
       ? local.updatedAt
       : updatedAt;
-
-  if (local.deleted || deleted) {
-    if (local.deleted &&
-        local.hlc == mergedHlc &&
-        local.updatedAt == mergedUpdatedAt) {
-      return false;
-    }
-    await (db.update(db.items)..where((t) => t.id.equals(delta.id))).write(
-      ItemsCompanion(
-        deleted: const Value(true),
-        hlc: Value(mergedHlc),
-        updatedAt: Value(mergedUpdatedAt),
-      ),
-    );
-    return true;
-  }
 
   final localTags = await (db.select(
     db.itemTags,
@@ -777,12 +748,16 @@ Future<bool> _applyItem(
     mergedFields['domain'] = incomingFields['domain']!;
   }
 
+  // Tombstones win over live edits on either side, but fields and tags still
+  // merge so both sides converge on the same version.
+  final tombstoned = local.deleted || deleted;
   final fieldsChanged =
       text != local.itemText ||
       url != local.url ||
       title != local.title ||
       description != local.description ||
       domain != local.domain ||
+      tombstoned != local.deleted ||
       !_sameFieldMap(mergedFields, localFields) ||
       local.hlc != mergedHlc ||
       local.updatedAt != mergedUpdatedAt;
@@ -794,6 +769,7 @@ Future<bool> _applyItem(
         title: Value(title),
         description: Value(description),
         domain: Value(domain),
+        deleted: Value(tombstoned),
         hlc: Value(mergedHlc),
         fieldHlc: Value(jsonEncode(mergedFields)),
         updatedAt: Value(mergedUpdatedAt),

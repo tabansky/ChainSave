@@ -7,6 +7,8 @@ import '../ids/ids.dart';
 import '../models/chat.dart';
 import '../time/hlc.dart';
 
+String _maxHlc(String a, String b) => a.compareTo(b) >= 0 ? a : b;
+
 class ChatRepository {
   ChatRepository(this.db, this.clock);
 
@@ -86,37 +88,39 @@ class ChatRepository {
     final now = DateTime.now().millisecondsSinceEpoch;
     final hlc = clock.next().text;
     await db.transaction(() async {
-      final itemIds = await (db.selectOnly(db.items)
-            ..addColumns([db.items.id])
-            ..where(db.items.chatId.equals(id)))
-          .map((r) => r.read(db.items.id)!)
-          .get();
-      final attachmentIds = itemIds.isEmpty
-          ? <String>[]
-          : await (db.selectOnly(db.attachments)
-                ..addColumns([db.attachments.id])
-                ..where(db.attachments.itemId.isIn(itemIds)))
-              .map((r) => r.read(db.attachments.id)!)
-              .get();
+      final itemRows = await (db.select(
+        db.items,
+      )..where((t) => t.chatId.equals(id))).get();
+      final itemIds = [for (final item in itemRows) item.id];
+      final attachmentRows = itemIds.isEmpty
+          ? <AttachmentRow>[]
+          : await (db.select(
+              db.attachments,
+            )..where((t) => t.itemId.isIn(itemIds))).get();
       await (db.update(db.chats)..where((t) => t.id.equals(id))).write(
         ChatsCompanion(
           deleted: const Value(true),
-          hlc: Value(hlc),
-          updatedAt: Value(now),
+          hlc: Value(_maxHlc(chat.hlc, hlc)),
+          updatedAt: Value(chat.updatedAt > now ? chat.updatedAt : now),
         ),
       );
-      await (db.update(db.items)..where((t) => t.chatId.equals(id))).write(
-        ItemsCompanion(
-          deleted: const Value(true),
-          hlc: Value(hlc),
-          updatedAt: Value(now),
-        ),
-      );
-      if (itemIds.isNotEmpty) {
-        await (db.update(db.attachments)
-              ..where((t) => t.itemId.isIn(itemIds)))
-            .write(
-          AttachmentsCompanion(deleted: const Value(true), hlc: Value(hlc)),
+      for (final item in itemRows) {
+        await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
+          ItemsCompanion(
+            deleted: const Value(true),
+            hlc: Value(_maxHlc(item.hlc, hlc)),
+            updatedAt: Value(item.updatedAt > now ? item.updatedAt : now),
+          ),
+        );
+      }
+      for (final attachment in attachmentRows) {
+        await (db.update(
+          db.attachments,
+        )..where((t) => t.id.equals(attachment.id))).write(
+          AttachmentsCompanion(
+            deleted: const Value(true),
+            hlc: Value(_maxHlc(attachment.hlc, hlc)),
+          ),
         );
       }
       for (final itemId in itemIds) {
@@ -134,13 +138,13 @@ class ChatRepository {
               SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
             );
       }
-      for (final attachmentId in attachmentIds) {
+      for (final attachment in attachmentRows) {
         await db
             .into(db.syncDirty)
             .insertOnConflictUpdate(
               SyncDirtyCompanion.insert(
                 entityType: 'attachment',
-                entityId: attachmentId,
+                entityId: attachment.id,
               ),
             );
       }

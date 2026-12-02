@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:drift/drift.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/db/open_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
@@ -166,5 +166,50 @@ void main() {
       db.items,
     )..where((t) => t.id.equals(item.id))).getSingle()).hlc;
     expect(after, isNot(before));
+  });
+
+  test('deleting a missing item enqueues nothing', () async {
+    await items.delete('missing-item');
+    expect(await _dirtyTypes(db), isEmpty);
+  });
+
+  test('item delete never lowers a peer tombstone stamp', () async {
+    final chat = await chats.create('Dev');
+    final item = await items.add(
+      chatId: chat.id,
+      text: 'x',
+      attachments: [
+        StoredBlob(
+          id: 'blob-peer',
+          fileName: 'note.txt',
+          path: 'blob-peer.bin',
+          sizeBytes: 1,
+          sha256: 'e' * 64,
+          key: Uint8List.fromList(List.filled(32, 5)),
+        ),
+      ],
+    );
+    final attachment = (await db.select(db.attachments).getSingle()).id;
+    final peerHlc = Hlc(DateTime.now().millisecondsSinceEpoch + 600000, 0, 'peer').text;
+    final peerUpdatedAt = DateTime.now().millisecondsSinceEpoch + 600000;
+    await (db.update(db.items)..where((t) => t.id.equals(item.id))).write(
+      ItemsCompanion(hlc: Value(peerHlc), updatedAt: Value(peerUpdatedAt)),
+    );
+    await (db.update(db.attachments)..where((t) => t.id.equals(attachment)))
+        .write(AttachmentsCompanion(hlc: Value(peerHlc)));
+
+    await items.delete(item.id);
+
+    final itemRow = await (db.select(
+      db.items,
+    )..where((t) => t.id.equals(item.id))).getSingle();
+    final attachmentRow = await (db.select(
+      db.attachments,
+    )..where((t) => t.id.equals(attachment))).getSingle();
+    expect(itemRow.deleted, isTrue);
+    expect(itemRow.hlc, peerHlc);
+    expect(itemRow.updatedAt, peerUpdatedAt);
+    expect(attachmentRow.deleted, isTrue);
+    expect(attachmentRow.hlc, peerHlc);
   });
 }

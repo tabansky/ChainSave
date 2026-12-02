@@ -10,6 +10,8 @@ import '../storage/stored_blob.dart';
 import '../text/tags.dart';
 import '../time/hlc.dart';
 
+String _maxHlc(String a, String b) => a.compareTo(b) >= 0 ? a : b;
+
 class ItemRepository {
   ItemRepository(this.db, this.clock);
 
@@ -180,22 +182,33 @@ class ItemRepository {
     final now = DateTime.now().millisecondsSinceEpoch;
     final hlc = clock.next().text;
     await db.transaction(() async {
-      final attachmentIds = await (db.selectOnly(db.attachments)
-            ..addColumns([db.attachments.id])
-            ..where(db.attachments.itemId.equals(itemId)))
-          .map((r) => r.read(db.attachments.id)!)
-          .get();
-      await (db.update(db.items)..where((t) => t.id.equals(itemId))).write(
+      final item = await (db.select(
+        db.items,
+      )..where((t) => t.id.equals(itemId))).getSingleOrNull();
+      if (item == null) return;
+      final changed = await (db.update(
+        db.items,
+      )..where((t) => t.id.equals(itemId))).write(
         ItemsCompanion(
           deleted: const Value(true),
-          hlc: Value(hlc),
-          updatedAt: Value(now),
+          hlc: Value(_maxHlc(item.hlc, hlc)),
+          updatedAt: Value(item.updatedAt > now ? item.updatedAt : now),
         ),
       );
-      await (db.update(db.attachments)..where((t) => t.itemId.equals(itemId)))
-          .write(
-        AttachmentsCompanion(deleted: const Value(true), hlc: Value(hlc)),
-      );
+      if (changed == 0) return;
+      final attachments = await (db.select(
+        db.attachments,
+      )..where((t) => t.itemId.equals(itemId))).get();
+      for (final attachment in attachments) {
+        await (db.update(
+          db.attachments,
+        )..where((t) => t.id.equals(attachment.id))).write(
+          AttachmentsCompanion(
+            deleted: const Value(true),
+            hlc: Value(_maxHlc(attachment.hlc, hlc)),
+          ),
+        );
+      }
       await db.customStatement('DELETE FROM items_fts WHERE item_id = ?', [
         itemId,
       ]);
@@ -204,13 +217,13 @@ class ItemRepository {
           .insertOnConflictUpdate(
             SyncDirtyCompanion.insert(entityType: 'item', entityId: itemId),
           );
-      for (final attachmentId in attachmentIds) {
+      for (final attachment in attachments) {
         await db
             .into(db.syncDirty)
             .insertOnConflictUpdate(
               SyncDirtyCompanion.insert(
                 entityType: 'attachment',
-                entityId: attachmentId,
+                entityId: attachment.id,
               ),
             );
       }

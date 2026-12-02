@@ -29,6 +29,7 @@ void main() {
           ..where((t) => t.isSaved.equals(true)))
         .getSingle();
     expect(saved.name, 'Saved');
+    expect(saved.createdAt, 0);
     await db.close();
   });
 

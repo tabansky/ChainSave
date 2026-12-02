@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:favourites/core/db/app_database.dart';
+import 'package:favourites/core/ids/ids.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
 import 'package:favourites/core/repositories/item_repository.dart';
 import 'package:favourites/core/storage/stored_blob.dart';
@@ -224,6 +225,151 @@ void main() {
       receiverDb.items,
     )..where((t) => t.id.equals('item-1'))).getSingle();
     expect(row.deleted, isTrue);
+    expect(row.hlc, hlc11);
+  });
+
+  test('an incoming live edit does not resurrect a local tombstone', () async {
+    final base = await applyBase();
+
+    await (receiverDb.update(
+      receiverDb.items,
+    )..where((t) => t.id.equals('item-1'))).write(
+      ItemsCompanion(
+        deleted: const Value(true),
+        hlc: Value(hlc10),
+        updatedAt: const Value(10),
+      ),
+    );
+
+    await (senderDb.update(
+      senderDb.items,
+    )..where((t) => t.id.equals('item-1'))).write(
+      ItemsCompanion(
+        itemText: const Value('live edit'),
+        hlc: Value(hlc11),
+        fieldHlc: Value(jsonEncode({'text': hlc11, 'url': hlc5})),
+        updatedAt: const Value(11),
+      ),
+    );
+    await markDirty(senderDb, 'item', 'item-1');
+
+    final set = await build(senderDb, baseStateHash: base.newStateHash);
+    await apply(receiverDb, set);
+
+    final row = await (receiverDb.select(
+      receiverDb.items,
+    )..where((t) => t.id.equals('item-1'))).getSingle();
+    expect(row.deleted, isTrue);
+    expect(row.itemText, 'live edit');
+    expect(row.hlc, hlc11);
+  });
+
+  test('delete-vs-edit converges fields, field HLCs and tags both ways', () async {
+    final base = await applyBase();
+
+    // A tombstones at HLC 10 without touching fields or tags.
+    await (senderDb.update(
+      senderDb.items,
+    )..where((t) => t.id.equals('item-1'))).write(
+      ItemsCompanion(
+        deleted: const Value(true),
+        hlc: Value(hlc10),
+        updatedAt: const Value(10),
+      ),
+    );
+    await markDirty(senderDb, 'item', 'item-1');
+    final aSet = await build(senderDb, baseStateHash: base.newStateHash);
+
+    // B edits text and adds a tag at HLC 11.
+    await (receiverDb.update(
+      receiverDb.items,
+    )..where((t) => t.id.equals('item-1'))).write(
+      ItemsCompanion(
+        itemText: const Value('B edit'),
+        hlc: Value(hlc11),
+        fieldHlc: Value(jsonEncode({'text': hlc11, 'url': hlc5})),
+        updatedAt: const Value(11),
+      ),
+    );
+    await receiverDb
+        .into(receiverDb.itemTags)
+        .insert(
+          ItemTagsCompanion.insert(
+            itemId: 'item-1',
+            tagNormalized: 'beta',
+            tagName: 'beta',
+            hlc: hlc11,
+          ),
+        );
+    await markDirty(receiverDb, 'item', 'item-1');
+    final bSet = await build(receiverDb, baseStateHash: base.newStateHash);
+
+    final toB = await apply(receiverDb, aSet);
+    final toA = await apply(senderDb, bSet);
+
+    expect(toB.mergedStateHash, toA.mergedStateHash);
+    final aItem = await (senderDb.select(
+      senderDb.items,
+    )..where((t) => t.id.equals('item-1'))).getSingle();
+    final bItem = await (receiverDb.select(
+      receiverDb.items,
+    )..where((t) => t.id.equals('item-1'))).getSingle();
+    expect(aItem.deleted, isTrue);
+    expect(bItem.deleted, isTrue);
+    expect(aItem.itemText, 'B edit');
+    expect(bItem.itemText, 'B edit');
+    expect(aItem.hlc, hlc11);
+    expect(bItem.hlc, hlc11);
+    expect(aItem.fieldHlc, bItem.fieldHlc);
+    final aTag = await senderDb.select(senderDb.itemTags).getSingle();
+    final bTag = await receiverDb.select(receiverDb.itemTags).getSingle();
+    expect(aTag.tagNormalized, 'beta');
+    expect(aTag.present, isTrue);
+    expect(bTag.tagNormalized, 'beta');
+    expect(bTag.present, isTrue);
+
+    // A repeat tombstone apply is still a no-op after the field/tag merge.
+    final again = await apply(receiverDb, aSet);
+    expect(again.changed, isFalse);
+    expect(again.mergedStateHash, toB.mergedStateHash);
+  });
+
+  test('chat rename-vs-rename keeps the newer name and normalized form', () async {
+    final base = await applyBase();
+
+    await (senderDb.update(
+      senderDb.chats,
+    )..where((t) => t.id.equals('chat-1'))).write(
+      ChatsCompanion(
+        name: const Value('Sender Name'),
+        nameNormalized: const Value('sender name'),
+        hlc: Value(hlc10),
+        fieldHlc: Value(jsonEncode({'name': hlc10})),
+        updatedAt: const Value(10),
+      ),
+    );
+    await markDirty(senderDb, 'chat', 'chat-1');
+
+    await (receiverDb.update(
+      receiverDb.chats,
+    )..where((t) => t.id.equals('chat-1'))).write(
+      ChatsCompanion(
+        name: const Value('Receiver Name'),
+        nameNormalized: const Value('receiver name'),
+        hlc: Value(hlc11),
+        fieldHlc: Value(jsonEncode({'name': hlc11})),
+        updatedAt: const Value(11),
+      ),
+    );
+
+    final set = await build(senderDb, baseStateHash: base.newStateHash);
+    await apply(receiverDb, set);
+
+    final row = await (receiverDb.select(
+      receiverDb.chats,
+    )..where((t) => t.id.equals('chat-1'))).getSingle();
+    expect(row.name, 'Receiver Name');
+    expect(row.nameNormalized, 'receiver name');
     expect(row.hlc, hlc11);
   });
 
@@ -452,5 +598,69 @@ void main() {
     );
     final found = await items.search(chat.id, 'привет');
     expect(found.single.text, 'Привет 👋');
+  });
+
+  test('seeded Saved chats converge through a backfilled change set', () async {
+    // UUIDv5 needs a UUID namespace input; the value only has to be shared.
+    const seedSpace = '00000000-0000-4000-8000-000000000001';
+    final savedId = Ids().savedChatId(seedSpace);
+
+    Future<AppDatabase> seededSpace() async {
+      final db = await createTestDatabase();
+      final saved = await (db.select(
+        db.chats,
+      )..where((t) => t.isSaved.equals(true))).getSingle();
+      await (db.update(db.spaceConfigs)..where((t) => t.id.equals(1))).write(
+        SpaceConfigsCompanion(spaceId: const Value('space-1')),
+      );
+      // Same deterministic row apart from `createdAt`, which the seed owns.
+      await (db.update(
+        db.chats,
+      )..where((t) => t.id.equals(saved.id))).write(
+        ChatsCompanion(
+          id: Value(savedId),
+          hlc: Value(hlc5),
+          updatedAt: const Value(5),
+        ),
+      );
+      await db
+          .into(db.devicesCache)
+          .insertOnConflictUpdate(
+            DevicesCacheCompanion.insert(
+              deviceId: identity.deviceId,
+              signPub: Value(
+                hex(crypto.signPublicKey(identity.deviceSignSeed)),
+              ),
+            ),
+          );
+      return db;
+    }
+
+    final sender = await seededSpace();
+    final receiver = await seededSpace();
+    expect(
+      (await (sender.select(
+        sender.chats,
+      )..where((t) => t.id.equals(savedId))).getSingle()).createdAt,
+      0,
+    );
+    expect(
+      (await (receiver.select(
+        receiver.chats,
+      )..where((t) => t.id.equals(savedId))).getSingle()).createdAt,
+      0,
+    );
+
+    await markDirty(sender, 'chat', savedId);
+    final set = await buildChangeSet(
+      sender,
+      identity: identity,
+      crypto: crypto,
+      baseStateHash: emptyStateHash,
+    );
+    final result = await apply(receiver, set);
+
+    expect(result.changed, isFalse);
+    expect(result.mergedStateHash, set.newStateHash);
   });
 }
