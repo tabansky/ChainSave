@@ -20,13 +20,15 @@ part 'app_database.g.dart';
     RelayCursors,
     DevicesCache,
     SyncDirty,
+    AppSettingRows,
+    LinkPreviews,
   ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -46,6 +48,10 @@ class AppDatabase extends _$AppDatabase {
         await m.addColumn(spaceConfigs, spaceConfigs.ownerSignPub);
         await m.createTable(recoveryBundles);
         await m.createTable(keyEnvelopes);
+      }
+      if (from < 4) {
+        await m.createTable(appSettingRows);
+        await m.createTable(linkPreviews);
       }
     },
     onCreate: (m) async {

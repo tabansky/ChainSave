@@ -81,9 +81,9 @@ void main() {
     await db.close();
   });
 
-  test('schema v3 exposes recovery bundles and key envelopes', () async {
+  test('schema exposes recovery bundles and key envelopes', () async {
     final db = await open();
-    expect(db.schemaVersion, 3);
+    expect(db.schemaVersion, 4);
 
     await db.into(db.recoveryBundles).insert(
           RecoveryBundlesCompanion.insert(
@@ -115,6 +115,31 @@ void main() {
           ),
         );
     expect(await db.select(db.keyEnvelopes).get(), hasLength(2));
+    await db.close();
+  });
+
+  test('schema v4 exposes settings and link previews', () async {
+    final db = await open();
+    expect(db.schemaVersion, 4);
+    await db.into(db.appSettingRows).insert(
+          AppSettingRowsCompanion.insert(key: 'language', value: 'ru'),
+        );
+    expect((await db.select(db.appSettingRows).getSingle()).value, 'ru');
+
+    final saved = await (db.select(db.chats)
+          ..where((t) => t.isSaved.equals(true)))
+        .getSingle();
+    await db.into(db.items).insert(ItemsCompanion.insert(
+          id: 'i1',
+          chatId: saved.id,
+          hlc: '0000000000001-000000-d',
+          createdAt: 0,
+          updatedAt: 0,
+        ));
+    await db.into(db.linkPreviews).insert(
+          LinkPreviewsCompanion.insert(itemId: 'i1', fetchedAt: 42),
+        );
+    expect((await db.select(db.linkPreviews).getSingle()).itemId, 'i1');
     await db.close();
   });
 

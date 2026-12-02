@@ -153,6 +153,26 @@ class DevicesCache extends Table {
   Set<Column> get primaryKey => {deviceId};
 }
 
+@DataClassName('AppSettingRow')
+class AppSettingRows extends Table {
+  @override
+  String get tableName => 'app_settings';
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+  @override
+  Set<Column> get primaryKey => {key};
+}
+
+@DataClassName('LinkPreviewRow')
+class LinkPreviews extends Table {
+  TextColumn get itemId => text().references(Items, #id)();
+  BlobColumn get image => blob().nullable()();
+  TextColumn get mimeType => text().nullable()();
+  IntColumn get fetchedAt => integer()();
+  @override
+  Set<Column> get primaryKey => {itemId};
+}
+
 class SyncDirty extends Table {
   TextColumn get entityType => text()();
   TextColumn get entityId => text()();

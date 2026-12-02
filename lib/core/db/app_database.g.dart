@@ -5651,6 +5651,531 @@ class SyncDirtyCompanion extends UpdateCompanion<SyncDirtyData> {
   }
 }
 
+class $AppSettingRowsTable extends AppSettingRows
+    with TableInfo<$AppSettingRowsTable, AppSettingRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AppSettingRowsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _keyMeta = const VerificationMeta('key');
+  @override
+  late final GeneratedColumn<String> key = GeneratedColumn<String>(
+    'key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _valueMeta = const VerificationMeta('value');
+  @override
+  late final GeneratedColumn<String> value = GeneratedColumn<String>(
+    'value',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [key, value];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'app_settings';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AppSettingRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('key')) {
+      context.handle(
+        _keyMeta,
+        key.isAcceptableOrUnknown(data['key']!, _keyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_keyMeta);
+    }
+    if (data.containsKey('value')) {
+      context.handle(
+        _valueMeta,
+        value.isAcceptableOrUnknown(data['value']!, _valueMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_valueMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {key};
+  @override
+  AppSettingRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AppSettingRow(
+      key: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}key'],
+      )!,
+      value: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}value'],
+      )!,
+    );
+  }
+
+  @override
+  $AppSettingRowsTable createAlias(String alias) {
+    return $AppSettingRowsTable(attachedDatabase, alias);
+  }
+}
+
+class AppSettingRow extends DataClass implements Insertable<AppSettingRow> {
+  final String key;
+  final String value;
+  const AppSettingRow({required this.key, required this.value});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['key'] = Variable<String>(key);
+    map['value'] = Variable<String>(value);
+    return map;
+  }
+
+  AppSettingRowsCompanion toCompanion(bool nullToAbsent) {
+    return AppSettingRowsCompanion(key: Value(key), value: Value(value));
+  }
+
+  factory AppSettingRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AppSettingRow(
+      key: serializer.fromJson<String>(json['key']),
+      value: serializer.fromJson<String>(json['value']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'key': serializer.toJson<String>(key),
+      'value': serializer.toJson<String>(value),
+    };
+  }
+
+  AppSettingRow copyWith({String? key, String? value}) =>
+      AppSettingRow(key: key ?? this.key, value: value ?? this.value);
+  AppSettingRow copyWithCompanion(AppSettingRowsCompanion data) {
+    return AppSettingRow(
+      key: data.key.present ? data.key.value : this.key,
+      value: data.value.present ? data.value.value : this.value,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppSettingRow(')
+          ..write('key: $key, ')
+          ..write('value: $value')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(key, value);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AppSettingRow &&
+          other.key == this.key &&
+          other.value == this.value);
+}
+
+class AppSettingRowsCompanion extends UpdateCompanion<AppSettingRow> {
+  final Value<String> key;
+  final Value<String> value;
+  final Value<int> rowid;
+  const AppSettingRowsCompanion({
+    this.key = const Value.absent(),
+    this.value = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AppSettingRowsCompanion.insert({
+    required String key,
+    required String value,
+    this.rowid = const Value.absent(),
+  }) : key = Value(key),
+       value = Value(value);
+  static Insertable<AppSettingRow> custom({
+    Expression<String>? key,
+    Expression<String>? value,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (key != null) 'key': key,
+      if (value != null) 'value': value,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AppSettingRowsCompanion copyWith({
+    Value<String>? key,
+    Value<String>? value,
+    Value<int>? rowid,
+  }) {
+    return AppSettingRowsCompanion(
+      key: key ?? this.key,
+      value: value ?? this.value,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (key.present) {
+      map['key'] = Variable<String>(key.value);
+    }
+    if (value.present) {
+      map['value'] = Variable<String>(value.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AppSettingRowsCompanion(')
+          ..write('key: $key, ')
+          ..write('value: $value, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $LinkPreviewsTable extends LinkPreviews
+    with TableInfo<$LinkPreviewsTable, LinkPreviewRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $LinkPreviewsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _itemIdMeta = const VerificationMeta('itemId');
+  @override
+  late final GeneratedColumn<String> itemId = GeneratedColumn<String>(
+    'item_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES items (id)',
+    ),
+  );
+  static const VerificationMeta _imageMeta = const VerificationMeta('image');
+  @override
+  late final GeneratedColumn<Uint8List> image = GeneratedColumn<Uint8List>(
+    'image',
+    aliasedName,
+    true,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _mimeTypeMeta = const VerificationMeta(
+    'mimeType',
+  );
+  @override
+  late final GeneratedColumn<String> mimeType = GeneratedColumn<String>(
+    'mime_type',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _fetchedAtMeta = const VerificationMeta(
+    'fetchedAt',
+  );
+  @override
+  late final GeneratedColumn<int> fetchedAt = GeneratedColumn<int>(
+    'fetched_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [itemId, image, mimeType, fetchedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'link_previews';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<LinkPreviewRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('item_id')) {
+      context.handle(
+        _itemIdMeta,
+        itemId.isAcceptableOrUnknown(data['item_id']!, _itemIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_itemIdMeta);
+    }
+    if (data.containsKey('image')) {
+      context.handle(
+        _imageMeta,
+        image.isAcceptableOrUnknown(data['image']!, _imageMeta),
+      );
+    }
+    if (data.containsKey('mime_type')) {
+      context.handle(
+        _mimeTypeMeta,
+        mimeType.isAcceptableOrUnknown(data['mime_type']!, _mimeTypeMeta),
+      );
+    }
+    if (data.containsKey('fetched_at')) {
+      context.handle(
+        _fetchedAtMeta,
+        fetchedAt.isAcceptableOrUnknown(data['fetched_at']!, _fetchedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fetchedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {itemId};
+  @override
+  LinkPreviewRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return LinkPreviewRow(
+      itemId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}item_id'],
+      )!,
+      image: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}image'],
+      ),
+      mimeType: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}mime_type'],
+      ),
+      fetchedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}fetched_at'],
+      )!,
+    );
+  }
+
+  @override
+  $LinkPreviewsTable createAlias(String alias) {
+    return $LinkPreviewsTable(attachedDatabase, alias);
+  }
+}
+
+class LinkPreviewRow extends DataClass implements Insertable<LinkPreviewRow> {
+  final String itemId;
+  final Uint8List? image;
+  final String? mimeType;
+  final int fetchedAt;
+  const LinkPreviewRow({
+    required this.itemId,
+    this.image,
+    this.mimeType,
+    required this.fetchedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['item_id'] = Variable<String>(itemId);
+    if (!nullToAbsent || image != null) {
+      map['image'] = Variable<Uint8List>(image);
+    }
+    if (!nullToAbsent || mimeType != null) {
+      map['mime_type'] = Variable<String>(mimeType);
+    }
+    map['fetched_at'] = Variable<int>(fetchedAt);
+    return map;
+  }
+
+  LinkPreviewsCompanion toCompanion(bool nullToAbsent) {
+    return LinkPreviewsCompanion(
+      itemId: Value(itemId),
+      image: image == null && nullToAbsent
+          ? const Value.absent()
+          : Value(image),
+      mimeType: mimeType == null && nullToAbsent
+          ? const Value.absent()
+          : Value(mimeType),
+      fetchedAt: Value(fetchedAt),
+    );
+  }
+
+  factory LinkPreviewRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return LinkPreviewRow(
+      itemId: serializer.fromJson<String>(json['itemId']),
+      image: serializer.fromJson<Uint8List?>(json['image']),
+      mimeType: serializer.fromJson<String?>(json['mimeType']),
+      fetchedAt: serializer.fromJson<int>(json['fetchedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'itemId': serializer.toJson<String>(itemId),
+      'image': serializer.toJson<Uint8List?>(image),
+      'mimeType': serializer.toJson<String?>(mimeType),
+      'fetchedAt': serializer.toJson<int>(fetchedAt),
+    };
+  }
+
+  LinkPreviewRow copyWith({
+    String? itemId,
+    Value<Uint8List?> image = const Value.absent(),
+    Value<String?> mimeType = const Value.absent(),
+    int? fetchedAt,
+  }) => LinkPreviewRow(
+    itemId: itemId ?? this.itemId,
+    image: image.present ? image.value : this.image,
+    mimeType: mimeType.present ? mimeType.value : this.mimeType,
+    fetchedAt: fetchedAt ?? this.fetchedAt,
+  );
+  LinkPreviewRow copyWithCompanion(LinkPreviewsCompanion data) {
+    return LinkPreviewRow(
+      itemId: data.itemId.present ? data.itemId.value : this.itemId,
+      image: data.image.present ? data.image.value : this.image,
+      mimeType: data.mimeType.present ? data.mimeType.value : this.mimeType,
+      fetchedAt: data.fetchedAt.present ? data.fetchedAt.value : this.fetchedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LinkPreviewRow(')
+          ..write('itemId: $itemId, ')
+          ..write('image: $image, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('fetchedAt: $fetchedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(itemId, $driftBlobEquality.hash(image), mimeType, fetchedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is LinkPreviewRow &&
+          other.itemId == this.itemId &&
+          $driftBlobEquality.equals(other.image, this.image) &&
+          other.mimeType == this.mimeType &&
+          other.fetchedAt == this.fetchedAt);
+}
+
+class LinkPreviewsCompanion extends UpdateCompanion<LinkPreviewRow> {
+  final Value<String> itemId;
+  final Value<Uint8List?> image;
+  final Value<String?> mimeType;
+  final Value<int> fetchedAt;
+  final Value<int> rowid;
+  const LinkPreviewsCompanion({
+    this.itemId = const Value.absent(),
+    this.image = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    this.fetchedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  LinkPreviewsCompanion.insert({
+    required String itemId,
+    this.image = const Value.absent(),
+    this.mimeType = const Value.absent(),
+    required int fetchedAt,
+    this.rowid = const Value.absent(),
+  }) : itemId = Value(itemId),
+       fetchedAt = Value(fetchedAt);
+  static Insertable<LinkPreviewRow> custom({
+    Expression<String>? itemId,
+    Expression<Uint8List>? image,
+    Expression<String>? mimeType,
+    Expression<int>? fetchedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (itemId != null) 'item_id': itemId,
+      if (image != null) 'image': image,
+      if (mimeType != null) 'mime_type': mimeType,
+      if (fetchedAt != null) 'fetched_at': fetchedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  LinkPreviewsCompanion copyWith({
+    Value<String>? itemId,
+    Value<Uint8List?>? image,
+    Value<String?>? mimeType,
+    Value<int>? fetchedAt,
+    Value<int>? rowid,
+  }) {
+    return LinkPreviewsCompanion(
+      itemId: itemId ?? this.itemId,
+      image: image ?? this.image,
+      mimeType: mimeType ?? this.mimeType,
+      fetchedAt: fetchedAt ?? this.fetchedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (itemId.present) {
+      map['item_id'] = Variable<String>(itemId.value);
+    }
+    if (image.present) {
+      map['image'] = Variable<Uint8List>(image.value);
+    }
+    if (mimeType.present) {
+      map['mime_type'] = Variable<String>(mimeType.value);
+    }
+    if (fetchedAt.present) {
+      map['fetched_at'] = Variable<int>(fetchedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('LinkPreviewsCompanion(')
+          ..write('itemId: $itemId, ')
+          ..write('image: $image, ')
+          ..write('mimeType: $mimeType, ')
+          ..write('fetchedAt: $fetchedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -5668,6 +6193,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $RelayCursorsTable relayCursors = $RelayCursorsTable(this);
   late final $DevicesCacheTable devicesCache = $DevicesCacheTable(this);
   late final $SyncDirtyTable syncDirty = $SyncDirtyTable(this);
+  late final $AppSettingRowsTable appSettingRows = $AppSettingRowsTable(this);
+  late final $LinkPreviewsTable linkPreviews = $LinkPreviewsTable(this);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5685,6 +6212,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     relayCursors,
     devicesCache,
     syncDirty,
+    appSettingRows,
+    linkPreviews,
   ];
 }
 
@@ -6154,6 +6683,24 @@ final class $$ItemsTableReferences
       manager.$state.copyWith(prefetchedData: cache),
     );
   }
+
+  static MultiTypedResultKey<$LinkPreviewsTable, List<LinkPreviewRow>>
+  _linkPreviewsRefsTable(_$AppDatabase db) => MultiTypedResultKey.fromTable(
+    db.linkPreviews,
+    aliasName: 'items__id__link_previews__item_id',
+  );
+
+  $$LinkPreviewsTableProcessedTableManager get linkPreviewsRefs {
+    final manager = $$LinkPreviewsTableTableManager(
+      $_db,
+      $_db.linkPreviews,
+    ).filter((f) => f.itemId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_linkPreviewsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
 }
 
 class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
@@ -6293,6 +6840,31 @@ class $$ItemsTableFilterComposer extends Composer<_$AppDatabase, $ItemsTable> {
           }) => $$ItemTagsTableFilterComposer(
             $db: $db,
             $table: $db.itemTags,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> linkPreviewsRefs(
+    Expression<bool> Function($$LinkPreviewsTableFilterComposer f) f,
+  ) {
+    final $$LinkPreviewsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.linkPreviews,
+      getReferencedColumn: (t) => t.itemId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LinkPreviewsTableFilterComposer(
+            $db: $db,
+            $table: $db.linkPreviews,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -6527,6 +7099,31 @@ class $$ItemsTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> linkPreviewsRefs<T extends Object>(
+    Expression<T> Function($$LinkPreviewsTableAnnotationComposer a) f,
+  ) {
+    final $$LinkPreviewsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.linkPreviews,
+      getReferencedColumn: (t) => t.itemId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$LinkPreviewsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.linkPreviews,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ItemsTableTableManager
@@ -6546,6 +7143,7 @@ class $$ItemsTableTableManager
             bool chatId,
             bool attachmentsRefs,
             bool itemTagsRefs,
+            bool linkPreviewsRefs,
           })
         > {
   $$ItemsTableTableManager(_$AppDatabase db, $ItemsTable table)
@@ -6640,12 +7238,14 @@ class $$ItemsTableTableManager
                 chatId = false,
                 attachmentsRefs = false,
                 itemTagsRefs = false,
+                linkPreviewsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (attachmentsRefs) db.attachments,
                     if (itemTagsRefs) db.itemTags,
+                    if (linkPreviewsRefs) db.linkPreviews,
                   ],
                   addJoins:
                       <
@@ -6719,6 +7319,26 @@ class $$ItemsTableTableManager
                           referencedColumn: 'item_id',
                           typedResults: items,
                         ),
+                      if (linkPreviewsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ItemRow,
+                          $ItemsTable,
+                          LinkPreviewRow,
+                          $LinkPreviewsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ItemsTableReferences
+                              ._linkPreviewsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ItemsTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).linkPreviewsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'item_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6743,6 +7363,7 @@ typedef $$ItemsTableProcessedTableManager =
         bool chatId,
         bool attachmentsRefs,
         bool itemTagsRefs,
+        bool linkPreviewsRefs,
       })
     >;
 typedef $$AttachmentsTableCreateCompanionBuilder =
@@ -9284,6 +9905,451 @@ typedef $$SyncDirtyTableProcessedTableManager =
       SyncDirtyData,
       PrefetchHooks Function()
     >;
+typedef $$AppSettingRowsTableCreateCompanionBuilder =
+    AppSettingRowsCompanion Function({
+      required String key,
+      required String value,
+      Value<int> rowid,
+    });
+typedef $$AppSettingRowsTableUpdateCompanionBuilder =
+    AppSettingRowsCompanion Function({
+      Value<String> key,
+      Value<String> value,
+      Value<int> rowid,
+    });
+
+class $$AppSettingRowsTableFilterComposer
+    extends Composer<_$AppDatabase, $AppSettingRowsTable> {
+  $$AppSettingRowsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AppSettingRowsTableOrderingComposer
+    extends Composer<_$AppDatabase, $AppSettingRowsTable> {
+  $$AppSettingRowsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get key => $composableBuilder(
+    column: $table.key,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get value => $composableBuilder(
+    column: $table.value,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AppSettingRowsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $AppSettingRowsTable> {
+  $$AppSettingRowsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get key =>
+      $composableBuilder(column: $table.key, builder: (column) => column);
+
+  GeneratedColumn<String> get value =>
+      $composableBuilder(column: $table.value, builder: (column) => column);
+}
+
+class $$AppSettingRowsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $AppSettingRowsTable,
+          AppSettingRow,
+          $$AppSettingRowsTableFilterComposer,
+          $$AppSettingRowsTableOrderingComposer,
+          $$AppSettingRowsTableAnnotationComposer,
+          $$AppSettingRowsTableCreateCompanionBuilder,
+          $$AppSettingRowsTableUpdateCompanionBuilder,
+          (
+            AppSettingRow,
+            BaseReferences<_$AppDatabase, $AppSettingRowsTable, AppSettingRow>,
+          ),
+          AppSettingRow,
+          PrefetchHooks Function()
+        > {
+  $$AppSettingRowsTableTableManager(
+    _$AppDatabase db,
+    $AppSettingRowsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AppSettingRowsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AppSettingRowsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AppSettingRowsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback: ({
+            Value<String> key = const Value.absent(),
+            Value<String> value = const Value.absent(),
+            Value<int> rowid = const Value.absent(),
+          }) => AppSettingRowsCompanion(key: key, value: value, rowid: rowid),
+          createCompanionCallback:
+              ({
+                required String key,
+                required String value,
+                Value<int> rowid = const Value.absent(),
+              }) => AppSettingRowsCompanion.insert(
+                key: key,
+                value: value,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$AppSettingRowsTable, AppSettingRow>(table),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $AppSettingRowsTable,
+                    AppSettingRow
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AppSettingRowsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $AppSettingRowsTable,
+      AppSettingRow,
+      $$AppSettingRowsTableFilterComposer,
+      $$AppSettingRowsTableOrderingComposer,
+      $$AppSettingRowsTableAnnotationComposer,
+      $$AppSettingRowsTableCreateCompanionBuilder,
+      $$AppSettingRowsTableUpdateCompanionBuilder,
+      (
+        AppSettingRow,
+        BaseReferences<_$AppDatabase, $AppSettingRowsTable, AppSettingRow>,
+      ),
+      AppSettingRow,
+      PrefetchHooks Function()
+    >;
+typedef $$LinkPreviewsTableCreateCompanionBuilder =
+    LinkPreviewsCompanion Function({
+      required String itemId,
+      Value<Uint8List?> image,
+      Value<String?> mimeType,
+      required int fetchedAt,
+      Value<int> rowid,
+    });
+typedef $$LinkPreviewsTableUpdateCompanionBuilder =
+    LinkPreviewsCompanion Function({
+      Value<String> itemId,
+      Value<Uint8List?> image,
+      Value<String?> mimeType,
+      Value<int> fetchedAt,
+      Value<int> rowid,
+    });
+
+final class $$LinkPreviewsTableReferences
+    extends BaseReferences<_$AppDatabase, $LinkPreviewsTable, LinkPreviewRow> {
+  $$LinkPreviewsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ItemsTable _itemIdTable(_$AppDatabase db) =>
+      db.items.createAlias('link_previews__item_id__items__id');
+
+  $$ItemsTableProcessedTableManager get itemId {
+    final $_column = $_itemColumn<String>('item_id')!;
+
+    final manager = $$ItemsTableTableManager(
+      $_db,
+      $_db.items,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_itemIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$LinkPreviewsTableFilterComposer
+    extends Composer<_$AppDatabase, $LinkPreviewsTable> {
+  $$LinkPreviewsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<Uint8List> get image => $composableBuilder(
+    column: $table.image,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ItemsTableFilterComposer get itemId {
+    final $$ItemsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.items,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemsTableFilterComposer(
+            $db: $db,
+            $table: $db.items,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LinkPreviewsTableOrderingComposer
+    extends Composer<_$AppDatabase, $LinkPreviewsTable> {
+  $$LinkPreviewsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<Uint8List> get image => $composableBuilder(
+    column: $table.image,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get mimeType => $composableBuilder(
+    column: $table.mimeType,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get fetchedAt => $composableBuilder(
+    column: $table.fetchedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ItemsTableOrderingComposer get itemId {
+    final $$ItemsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.items,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemsTableOrderingComposer(
+            $db: $db,
+            $table: $db.items,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LinkPreviewsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $LinkPreviewsTable> {
+  $$LinkPreviewsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<Uint8List> get image =>
+      $composableBuilder(column: $table.image, builder: (column) => column);
+
+  GeneratedColumn<String> get mimeType =>
+      $composableBuilder(column: $table.mimeType, builder: (column) => column);
+
+  GeneratedColumn<int> get fetchedAt =>
+      $composableBuilder(column: $table.fetchedAt, builder: (column) => column);
+
+  $$ItemsTableAnnotationComposer get itemId {
+    final $$ItemsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.itemId,
+      referencedTable: $db.items,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ItemsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.items,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$LinkPreviewsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $LinkPreviewsTable,
+          LinkPreviewRow,
+          $$LinkPreviewsTableFilterComposer,
+          $$LinkPreviewsTableOrderingComposer,
+          $$LinkPreviewsTableAnnotationComposer,
+          $$LinkPreviewsTableCreateCompanionBuilder,
+          $$LinkPreviewsTableUpdateCompanionBuilder,
+          (LinkPreviewRow, $$LinkPreviewsTableReferences),
+          LinkPreviewRow,
+          PrefetchHooks Function({bool itemId})
+        > {
+  $$LinkPreviewsTableTableManager(_$AppDatabase db, $LinkPreviewsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$LinkPreviewsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$LinkPreviewsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$LinkPreviewsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> itemId = const Value.absent(),
+                Value<Uint8List?> image = const Value.absent(),
+                Value<String?> mimeType = const Value.absent(),
+                Value<int> fetchedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => LinkPreviewsCompanion(
+                itemId: itemId,
+                image: image,
+                mimeType: mimeType,
+                fetchedAt: fetchedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String itemId,
+                Value<Uint8List?> image = const Value.absent(),
+                Value<String?> mimeType = const Value.absent(),
+                required int fetchedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => LinkPreviewsCompanion.insert(
+                itemId: itemId,
+                image: image,
+                mimeType: mimeType,
+                fetchedAt: fetchedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$LinkPreviewsTable, LinkPreviewRow>(table),
+                  $$LinkPreviewsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({itemId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (itemId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.itemId,
+                        referencedTable: $$LinkPreviewsTableReferences
+                            ._itemIdTable(db),
+                        referencedColumn: $$LinkPreviewsTableReferences
+                            ._itemIdTable(db)
+                            .id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$LinkPreviewsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $LinkPreviewsTable,
+      LinkPreviewRow,
+      $$LinkPreviewsTableFilterComposer,
+      $$LinkPreviewsTableOrderingComposer,
+      $$LinkPreviewsTableAnnotationComposer,
+      $$LinkPreviewsTableCreateCompanionBuilder,
+      $$LinkPreviewsTableUpdateCompanionBuilder,
+      (LinkPreviewRow, $$LinkPreviewsTableReferences),
+      LinkPreviewRow,
+      PrefetchHooks Function({bool itemId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -9312,4 +10378,8 @@ class $AppDatabaseManager {
       $$DevicesCacheTableTableManager(_db, _db.devicesCache);
   $$SyncDirtyTableTableManager get syncDirty =>
       $$SyncDirtyTableTableManager(_db, _db.syncDirty);
+  $$AppSettingRowsTableTableManager get appSettingRows =>
+      $$AppSettingRowsTableTableManager(_db, _db.appSettingRows);
+  $$LinkPreviewsTableTableManager get linkPreviews =>
+      $$LinkPreviewsTableTableManager(_db, _db.linkPreviews);
 }

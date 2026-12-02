@@ -117,4 +117,40 @@ void main() {
         .map((r) => r.read<String>('name'));
     expect(names, containsAll(['recovery_bundles', 'key_envelopes']));
   });
+
+  test('schema v3 gains settings and link previews', () async {
+    final dir = Directory.systemTemp.createTempSync('fav_migration_');
+    final file = File('${dir.path}/app.db');
+    final raw = sqlite3.open(file.path);
+    raw.execute('PRAGMA key = "x\'$_key\'";');
+    raw.execute('''
+      CREATE TABLE space_configs (
+        id INTEGER NOT NULL CHECK (id = 1) PRIMARY KEY,
+        space_id TEXT NOT NULL,
+        primary_relay_url TEXT,
+        descriptor_epoch INTEGER NOT NULL DEFAULT 0,
+        descriptor_json TEXT,
+        owner_sign_pub TEXT
+      )
+    ''');
+    raw.execute(
+      "INSERT INTO space_configs (id, space_id, descriptor_epoch) "
+      "VALUES (1, 'space-v3', 0)",
+    );
+    raw.execute('PRAGMA user_version = 3;');
+    raw.close();
+
+    final db = await openEncryptedDatabase(file: file, keyHex: _key);
+    addTearDown(() async {
+      await db.close();
+      dir.deleteSync(recursive: true);
+    });
+
+    final space = await db.select(db.spaceConfigs).getSingle();
+    expect(space.spaceId, 'space-v3');
+    final names = (await db.customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table'").get())
+        .map((r) => r.read<String>('name'));
+    expect(names, containsAll(['app_settings', 'link_previews']));
+  });
 }
