@@ -3,8 +3,10 @@ import 'dart:io';
 import 'package:favourites/app/app.dart';
 import 'package:favourites/core/capture/attachment_picker.dart';
 import 'package:favourites/core/crypto/key_manager.dart';
+import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/models/item.dart';
 import 'package:favourites/core/platform/file_opener.dart';
+import 'package:favourites/core/settings/settings_repository.dart';
 import 'package:favourites/core/settings/storage_limits.dart';
 import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
@@ -55,7 +57,7 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  Future<void> pumpApp(
+  Future<AppDatabase> pumpApp(
     WidgetTester tester, {
     List<Override> overrides = const [],
   }) async {
@@ -85,6 +87,7 @@ void main() {
       ),
     );
     await pumpRealAsync(tester);
+    return db;
   }
 
   void useWideWindow(WidgetTester tester) {
@@ -339,19 +342,42 @@ void main() {
     expect(tester.getSize(find.byKey(const Key('sidebar-panel'))).width, 400);
   });
 
-  testWidgets('theme switches between light and dark', (tester) async {
+  testWidgets('settings changes theme and survives navigation', (tester) async {
     await pumpApp(tester);
-    BuildContext context() => tester.element(find.text('Favourites'));
-
-    expect(Theme.of(context()).brightness, Brightness.light);
-
-    await tester.tap(find.byTooltip('Switch to dark theme'));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    expect(Theme.of(context()).brightness, Brightness.dark);
-
-    await tester.tap(find.byTooltip('Switch to light theme'));
+    await tester.tap(find.text('Dark'));
     await tester.pumpAndSettle();
-    expect(Theme.of(context()).brightness, Brightness.light);
+    expect(
+      Theme.of(tester.element(find.text('Settings'))).brightness,
+      Brightness.dark,
+    );
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(
+      Theme.of(tester.element(find.text('Favourites'))).brightness,
+      Brightness.dark,
+    );
+  });
+
+  testWidgets('language switch updates the shell immediately', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Русский'));
+    await tester.pumpAndSettle();
+    expect(find.text('Настройки'), findsOneWidget);
+    expect(find.text('Оформление'), findsOneWidget);
+  });
+
+  testWidgets('preview switch persists link_previews=0', (tester) async {
+    final db = await pumpApp(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Link previews'));
+    await tester.pumpAndSettle();
+
+    expect((await AppSettingsRepository(db).load()).linkPreviews, isFalse);
   });
 
   testWidgets('shell labels resolve through the localization delegate', (

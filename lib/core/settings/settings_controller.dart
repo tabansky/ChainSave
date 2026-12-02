@@ -16,24 +16,21 @@ class SettingsController extends AsyncNotifier<AppSettings> {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
-    final updated = (await future).copyWith(themeMode: mode);
+    await future;
     await _repository.setThemeMode(mode);
-    state = AsyncData(updated);
+    state = AsyncData(await _repository.load());
   }
 
   Future<void> setLanguage(AppLanguage? language) async {
-    final updated = (await future).copyWith(
-      language: language,
-      clearLanguage: language == null,
-    );
+    await future;
     await _repository.setLanguage(language);
-    state = AsyncData(updated);
+    state = AsyncData(await _repository.load());
   }
 
   Future<void> setLinkPreviews(bool enabled) async {
-    final updated = (await future).copyWith(linkPreviews: enabled);
+    await future;
     await _repository.setLinkPreviews(enabled);
-    state = AsyncData(updated);
+    state = AsyncData(await _repository.load());
   }
 }
 

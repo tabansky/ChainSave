@@ -45,4 +45,18 @@ void main() {
     expect(loaded.linkPreviews, isFalse);
     expect(await container.read(settingsProvider.future), loaded);
   });
+
+  test('overlapping setters keep every field in memory', () async {
+    await container.read(settingsProvider.future);
+    final controller = container.read(settingsProvider.notifier);
+
+    await Future.wait([
+      controller.setThemeMode(ThemeMode.dark),
+      controller.setLanguage(AppLanguage.ru),
+    ]);
+
+    final settings = await container.read(settingsProvider.future);
+    expect(settings.themeMode, ThemeMode.dark);
+    expect(settings.language, AppLanguage.ru);
+  });
 }

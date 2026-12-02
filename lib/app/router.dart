@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/chats/chats_screen.dart';
+import '../features/settings/settings_screen.dart';
 
 GoRouter createRouter() => GoRouter(
   routes: [
@@ -9,6 +10,10 @@ GoRouter createRouter() => GoRouter(
       path: '/',
       builder: (context, state) =>
           ChatsScreen(chatId: state.uri.queryParameters['chat']),
+    ),
+    GoRoute(
+      path: '/settings',
+      builder: (context, state) => const SettingsScreen(),
     ),
   ],
 );

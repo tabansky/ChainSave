@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../app/theme.dart';
 import '../../core/i18n/app_strings.dart';
 import '../../core/store/app_store.dart';
 import '../../shared/widgets/empty_state.dart';
@@ -78,18 +77,9 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                       icon: const Icon(Icons.add, size: 22),
                     ),
                     IconButton(
-                      onPressed: () => ref
-                          .read(themeModeProvider.notifier)
-                          .toggle(Theme.of(context).brightness),
-                      tooltip: theme.brightness == Brightness.dark
-                          ? s.switchToLightTheme
-                          : s.switchToDarkTheme,
-                      icon: Icon(
-                        theme.brightness == Brightness.dark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        size: 20,
-                      ),
+                      onPressed: () => context.push('/settings'),
+                      tooltip: s.settings,
+                      icon: const Icon(Icons.settings_outlined, size: 20),
                     ),
                   ],
                 ),
