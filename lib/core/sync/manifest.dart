@@ -75,7 +75,25 @@ Future<SyncManifest> buildSyncManifest(
   required List<int> spaceHashKey,
   int epoch = 0,
   int schemaVersion = syncSchemaVersion,
-}) => db.transaction(() async {
+}) => db.transaction(
+  () => buildSyncManifestInTransaction(
+    db,
+    spaceId: spaceId,
+    spaceHashKey: spaceHashKey,
+    epoch: epoch,
+    schemaVersion: schemaVersion,
+  ),
+);
+
+/// Same as [buildSyncManifest] but assumes the caller already holds a
+/// transaction, so apply can rebuild the manifest without nesting.
+Future<SyncManifest> buildSyncManifestInTransaction(
+  AppDatabase db, {
+  required String spaceId,
+  required List<int> spaceHashKey,
+  int epoch = 0,
+  int schemaVersion = syncSchemaVersion,
+}) async {
   final chats = await db.select(db.chats).get();
   final items = await db.select(db.items).get();
   final attachments = await db.select(db.attachments).get();
@@ -134,7 +152,7 @@ Future<SyncManifest> buildSyncManifest(
     entities: entities,
     blobs: manifestBlobs,
   );
-});
+}
 
 ManifestEntity _entry(SyncEntity entity, List<int> key) => ManifestEntity(
   type: entity.type,
