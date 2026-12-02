@@ -18,6 +18,7 @@ class ItemCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -63,17 +64,14 @@ class ItemCard extends StatelessWidget {
                 ),
               ),
               Text(
-                formatTimestamp(
-                  item.createdAt,
-                  strings: AppStrings.of(context),
-                ),
+                formatTimestamp(item.createdAt, strings: s),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurfaceVariant,
                 ),
               ),
               IconButton(
                 onPressed: onDelete,
-                tooltip: 'Delete item',
+                tooltip: s.deleteItem,
                 visualDensity: VisualDensity.compact,
                 icon: Icon(
                   Icons.delete_outline,

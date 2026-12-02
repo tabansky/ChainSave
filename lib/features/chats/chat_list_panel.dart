@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/theme.dart';
+import '../../core/i18n/app_strings.dart';
 import '../../core/store/app_store.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/name_dialog.dart';
@@ -27,10 +28,11 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
   }
 
   Future<void> _createChat() async {
+    final s = AppStrings.of(context);
     final name = await showNameDialog(
       context,
-      title: 'New chat',
-      confirmLabel: 'Create',
+      title: s.createChatTitle,
+      confirmLabel: s.create,
     );
     if (name == null || !mounted) return;
     final chat = await ref.read(appStoreProvider.notifier).createChat(name);
@@ -39,6 +41,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final state = ref.watch(appStoreProvider).value;
@@ -60,7 +63,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Favourites',
+                        s.favourites,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleLarge?.copyWith(
@@ -71,7 +74,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                     ),
                     IconButton(
                       onPressed: _createChat,
-                      tooltip: 'New chat',
+                      tooltip: s.newChat,
                       icon: const Icon(Icons.add, size: 22),
                     ),
                     IconButton(
@@ -79,8 +82,8 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                           .read(themeModeProvider.notifier)
                           .toggle(Theme.of(context).brightness),
                       tooltip: theme.brightness == Brightness.dark
-                          ? 'Switch to light theme'
-                          : 'Switch to dark theme',
+                          ? s.switchToLightTheme
+                          : s.switchToDarkTheme,
                       icon: Icon(
                         theme.brightness == Brightness.dark
                             ? Icons.light_mode_outlined
@@ -104,7 +107,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                     const SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        'Local only · private on this device',
+                        s.localOnly,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -118,9 +121,9 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                 TextField(
                   controller: _search,
                   onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Search chats',
-                    prefixIcon: Icon(Icons.search, size: 20),
+                  decoration: InputDecoration(
+                    hintText: s.searchChats,
+                    prefixIcon: const Icon(Icons.search, size: 20),
                     isDense: true,
                   ),
                 ),
@@ -133,10 +136,10 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                 : chats.isEmpty
                 ? EmptyState(
                     icon: Icons.search_off,
-                    title: query.isEmpty ? 'No chats yet' : 'No chats found',
+                    title: query.isEmpty ? s.noChatsYet : s.noChatsFound,
                     message: query.isEmpty
-                        ? 'Create a chat to start saving.'
-                        : 'Try a different name.',
+                        ? s.createChatToStart
+                        : s.tryDifferentName,
                   )
                 : ListView.builder(
                     padding: const EdgeInsets.fromLTRB(8, 4, 8, 16),

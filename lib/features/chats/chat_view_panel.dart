@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/i18n/app_strings.dart';
 import '../../core/models/chat.dart';
 import '../../core/models/item.dart';
 import '../../core/storage/stored_blob.dart';
@@ -44,9 +45,11 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
   }
 
   Future<void> _rename(Chat chat) async {
+    final s = AppStrings.of(context);
     final name = await showNameDialog(
       context,
-      title: 'Rename chat',
+      title: s.renameChat,
+      confirmLabel: s.save,
       initialValue: chat.name,
     );
     if (name == null) return;
@@ -54,10 +57,11 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
   }
 
   Future<void> _deleteChat(Chat chat) async {
+    final s = AppStrings.of(context);
     final confirmed = await confirmDelete(
       context,
-      title: 'Delete chat?',
-      message: 'All items in "${chat.name}" will be removed.',
+      title: s.deleteChatTitle,
+      message: s.deleteChatMessage(chat.name),
     );
     if (!confirmed || !mounted) return;
     ref.read(appStoreProvider.notifier).deleteChat(chat.id);
@@ -65,10 +69,11 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
   }
 
   Future<void> _deleteItem(String itemId) async {
+    final s = AppStrings.of(context);
     final confirmed = await confirmDelete(
       context,
-      title: 'Delete item?',
-      message: 'This saved item will be removed.',
+      title: s.deleteItemTitle,
+      message: s.deleteItemMessage,
     );
     if (!confirmed) return;
     ref.read(appStoreProvider.notifier).deleteItem(itemId);
@@ -81,10 +86,11 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
           .openBlob(attachment.blobId, fileName: attachment.fileName);
     } catch (error) {
       if (!mounted) return;
+      final s = AppStrings.of(context);
       final message = switch (error) {
-        BlobCorruptedException() => 'Attachment is corrupted',
-        BlobMissingException() => 'Attachment file is missing',
-        _ => 'Could not open attachment',
+        BlobCorruptedException() => s.attachmentCorrupted,
+        BlobMissingException() => s.attachmentMissing,
+        _ => s.couldNotOpenAttachment,
       };
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
@@ -109,6 +115,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     ref.listen(appStoreProvider, (_, next) {
@@ -132,7 +139,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
               if (widget.showBack)
                 IconButton(
                   onPressed: () => context.go('/'),
-                  tooltip: 'Back',
+                  tooltip: s.back,
                   icon: const Icon(Icons.arrow_back),
                 ),
               Expanded(
@@ -149,8 +156,8 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                     ),
                     Text(
                       items.isEmpty
-                          ? 'No saved items'
-                          : '${items.length} saved ${items.length == 1 ? 'item' : 'items'}',
+                          ? s.noSavedItems
+                          : s.itemsSaved(items.length),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -166,20 +173,20 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                   });
                   _refreshSearch();
                 },
-                tooltip: 'Search in chat',
+                tooltip: s.searchInChat,
                 isSelected: _searching,
                 icon: const Icon(Icons.search, size: 21),
               ),
               if (!chat.isSaved)
                 PopupMenuButton<String>(
-                  tooltip: 'Chat actions',
+                  tooltip: s.chatActions,
                   onSelected: (action) {
                     if (action == 'rename') _rename(chat);
                     if (action == 'delete') _deleteChat(chat);
                   },
-                  itemBuilder: (context) => const [
-                    PopupMenuItem(value: 'rename', child: Text('Rename')),
-                    PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  itemBuilder: (context) => [
+                    PopupMenuItem(value: 'rename', child: Text(s.rename)),
+                    PopupMenuItem(value: 'delete', child: Text(s.delete)),
                   ],
                 ),
             ],
@@ -197,7 +204,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                 await _refreshSearch();
               },
               decoration: InputDecoration(
-                hintText: 'Search in this chat',
+                hintText: s.searchInThisChat,
                 prefixIcon: const Icon(Icons.search, size: 20),
                 isDense: true,
                 suffixIcon: IconButton(
@@ -206,7 +213,7 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                     _results = null;
                     setState(() {});
                   },
-                  tooltip: 'Clear search',
+                  tooltip: s.clearSearch,
                   icon: const Icon(Icons.close, size: 18),
                 ),
               ),
@@ -214,16 +221,16 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
           ),
         Expanded(
           child: items.isEmpty
-              ? const EmptyState(
+              ? EmptyState(
                   icon: Icons.inbox_outlined,
-                  title: 'Nothing saved yet',
-                  message: 'Paste a link or write a note below.',
+                  title: s.nothingSavedYet,
+                  message: s.pasteLinkOrNote,
                 )
               : visibleItems.isEmpty
-              ? const EmptyState(
+              ? EmptyState(
                   icon: Icons.search_off,
-                  title: 'No matches',
-                  message: 'Try another word or tag.',
+                  title: s.noMatches,
+                  message: s.tryAnotherWordOrTag,
                 )
               : ListView.separated(
                   padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),

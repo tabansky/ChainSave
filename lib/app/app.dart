@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../core/i18n/app_strings.dart';
 import 'router.dart';
 import 'theme.dart';
 import 'titlebar_theme.dart';
@@ -12,8 +13,13 @@ class FavouritesApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
     return MaterialApp.router(
-      title: 'Favourites',
+      onGenerateTitle: (context) => AppStrings.of(context).appTitle,
       debugShowCheckedModeBanner: false,
+      supportedLocales: const [Locale('en'), Locale('ru'), Locale('ro')],
+      localizationsDelegates: const [
+        AppStringsDelegate(),
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       theme: buildAppTheme(Brightness.light),
       darkTheme: buildAppTheme(Brightness.dark),
       themeMode: themeMode,

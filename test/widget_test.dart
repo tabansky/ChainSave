@@ -354,6 +354,15 @@ void main() {
     expect(Theme.of(context()).brightness, Brightness.light);
   });
 
+  testWidgets('shell labels resolve through the localization delegate', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    expect(find.text('Favourites'), findsOneWidget);
+    expect(find.byTooltip('New chat'), findsOneWidget);
+    expect(find.text('Search chats'), findsOneWidget);
+  });
+
   testWidgets('attaches a file and opens it', (tester) async {
     final dir = Directory.systemTemp.createTempSync('fav_widget_source_');
     final source = File('${dir.path}/photo.png')..writeAsBytesSync([1, 2, 3]);

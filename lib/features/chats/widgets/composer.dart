@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/capture/attachment_picker.dart';
 import '../../../core/capture/url_detector.dart';
+import '../../../core/i18n/app_strings.dart';
 import '../../../core/models/chat.dart';
 import '../../../core/settings/storage_limits.dart';
 import '../../../core/store/app_store.dart';
@@ -78,12 +79,13 @@ class _ComposerState extends ConsumerState<Composer> {
       );
     } catch (error) {
       if (mounted) {
+        final s = AppStrings.of(context);
         final message = switch (error) {
           BlobTooLargeException(:final sizeBytes, :final maxBytes) =>
-            'File is ${_formatBytes(sizeBytes)}; limit is ${_formatBytes(maxBytes)}',
+            s.fileTooLarge(_formatBytes(sizeBytes), _formatBytes(maxBytes)),
           StorageLimitException(:final maxBytes) =>
-            'Storage is full; limit is ${_formatBytes(maxBytes)}',
-          _ => 'Could not save item',
+            s.storageFull(_formatBytes(maxBytes)),
+          _ => s.couldNotSaveItem,
         };
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(message)),
@@ -106,6 +108,7 @@ class _ComposerState extends ConsumerState<Composer> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final scheme = Theme.of(context).colorScheme;
 
     return Container(
@@ -138,8 +141,8 @@ class _ComposerState extends ConsumerState<Composer> {
             minLines: 1,
             maxLines: 5,
             textCapitalization: TextCapitalization.sentences,
-            decoration: const InputDecoration(
-              hintText: 'Write, paste a link, or attach a file…',
+            decoration: InputDecoration(
+              hintText: s.composerHint,
             ),
           ),
           const SizedBox(height: 8),
@@ -148,8 +151,8 @@ class _ComposerState extends ConsumerState<Composer> {
               Expanded(
                 child: TextField(
                   controller: _tags,
-                  decoration: const InputDecoration(
-                    hintText: 'Add tags, space separated',
+                  decoration: InputDecoration(
+                    hintText: s.tagsHint,
                     prefixText: '# ',
                     isDense: true,
                   ),
@@ -158,7 +161,7 @@ class _ComposerState extends ConsumerState<Composer> {
               const SizedBox(width: 8),
               IconButton(
                 onPressed: _pickFiles,
-                tooltip: 'Attach file',
+                tooltip: s.attachFile,
                 icon: const Icon(Icons.attach_file, size: 20),
               ),
               const SizedBox(width: 4),
@@ -166,7 +169,7 @@ class _ComposerState extends ConsumerState<Composer> {
                 key: const Key('composer-save'),
                 onPressed: _canSave && !_saving ? _save : null,
                 icon: const Icon(Icons.arrow_upward, size: 18),
-                label: const Text('Save'),
+                label: Text(s.save),
               ),
             ],
           ),
@@ -198,6 +201,7 @@ class _PendingChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
@@ -219,7 +223,7 @@ class _PendingChip extends StatelessWidget {
           Text(fileName, style: theme.textTheme.bodySmall),
           IconButton(
             onPressed: onRemove,
-            tooltip: 'Remove attachment',
+            tooltip: s.removeAttachment,
             visualDensity: VisualDensity.compact,
             icon: const Icon(Icons.close, size: 14),
           ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/i18n/app_strings.dart';
 import '../../core/store/app_store.dart';
 import '../../shared/widgets/empty_state.dart';
 import 'chat_list_panel.dart';
@@ -28,6 +29,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final async = ref.watch(appStoreProvider);
     if (async.isLoading) {
       return const Scaffold(body: Center(child: CircularProgressIndicator()));
@@ -38,8 +40,7 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Text(
-              'Cannot open the local database.\n'
-              'Check that the OS keyring is unlocked.\n\n${async.error}',
+              '${s.dbOpenError}\n${s.dbOpenHint}\n\n${async.error}',
               textAlign: TextAlign.center,
             ),
           ),
@@ -82,10 +83,10 @@ class _ChatsScreenState extends ConsumerState<ChatsScreen> {
                     ),
                     Expanded(
                       child: chat == null
-                          ? const EmptyState(
+                          ? EmptyState(
                               icon: Icons.forum_outlined,
-                              title: 'Pick a chat',
-                              message: 'Your saved items stay on this device.',
+                              title: s.pickChat,
+                              message: s.pickChatMessage,
                             )
                           : ChatViewPanel(chat: chat),
                     ),

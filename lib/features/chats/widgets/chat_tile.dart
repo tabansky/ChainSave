@@ -23,9 +23,10 @@ class ChatTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final preview = _preview(lastItem);
+    final preview = _preview(lastItem, s);
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
@@ -73,10 +74,7 @@ class ChatTile extends StatelessWidget {
                           ),
                           if (lastItem != null)
                             Text(
-                              formatTimestamp(
-                                lastItem!.createdAt,
-                                strings: AppStrings.of(context),
-                              ),
+                              formatTimestamp(lastItem!.createdAt, strings: s),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: scheme.onSurfaceVariant,
                               ),
@@ -103,12 +101,12 @@ class ChatTile extends StatelessWidget {
     );
   }
 
-  static String _preview(Item? item) {
-    if (item == null) return 'No saved items';
+  static String _preview(Item? item, AppStrings strings) {
+    if (item == null) return strings.noSavedItems;
     if (item.text != null) return item.text!;
     if (item.title != null) return item.title!;
     if (item.url != null) return item.url!;
     if (item.attachments.isNotEmpty) return item.attachments.first.fileName;
-    return 'No saved items';
+    return strings.noSavedItems;
   }
 }
