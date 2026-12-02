@@ -24,6 +24,8 @@ RelativeRect _menuPosition(BuildContext context, Offset globalPosition) {
   );
 }
 
+const _maxContentWidth = 760.0;
+
 class ChatViewPanel extends ConsumerStatefulWidget {
   const ChatViewPanel({super.key, required this.chat, this.showBack = false});
 
@@ -292,33 +294,42 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
             ),
           ),
         Expanded(
-          child: items.isEmpty
-              ? EmptyState(
-                  icon: Icons.inbox_outlined,
-                  title: s.nothingSavedYet,
-                  message: s.pasteLinkOrNote,
-                )
-              : visibleItems.isEmpty
-              ? EmptyState(
-                  icon: Icons.search_off,
-                  title: s.noMatches,
-                  message: s.tryAnotherWordOrTag,
-                )
-              : ListView.separated(
-                  padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-                  itemCount: visibleItems.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: 10),
-                  itemBuilder: (context, index) {
-                    final item = visibleItems[index];
-                    return ItemCard(
-                      item: item,
-                      onDelete: () => _deleteItem(item.id),
-                      onOpen: (attachment) => _openAttachment(attachment),
-                      onSecondaryTapDown: (details) =>
-                          _showItemMenu(item, details),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              // Keep cards readable on wide windows: cap the content column
+              // at 760 and align it to the right like outgoing chat messages.
+              final left = constraints.maxWidth > _maxContentWidth + 32
+                  ? constraints.maxWidth - _maxContentWidth - 16
+                  : 16.0;
+              return items.isEmpty
+                  ? EmptyState(
+                      icon: Icons.inbox_outlined,
+                      title: s.nothingSavedYet,
+                      message: s.pasteLinkOrNote,
+                    )
+                  : visibleItems.isEmpty
+                  ? EmptyState(
+                      icon: Icons.search_off,
+                      title: s.noMatches,
+                      message: s.tryAnotherWordOrTag,
+                    )
+                  : ListView.separated(
+                      padding: EdgeInsets.fromLTRB(left, 14, 16, 14),
+                      itemCount: visibleItems.length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 10),
+                      itemBuilder: (context, index) {
+                        final item = visibleItems[index];
+                        return ItemCard(
+                          item: item,
+                          onDelete: () => _deleteItem(item.id),
+                          onOpen: (attachment) => _openAttachment(attachment),
+                          onSecondaryTapDown: (details) =>
+                              _showItemMenu(item, details),
+                        );
+                      },
                     );
-                  },
-                ),
+            },
+          ),
         ),
         Composer(chat: chat),
       ],

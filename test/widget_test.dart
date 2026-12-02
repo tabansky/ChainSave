@@ -16,7 +16,9 @@ import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:favourites/features/chats/chat_list_panel.dart';
+import 'package:favourites/features/chats/chat_view_panel.dart';
 import 'package:favourites/features/chats/chats_screen.dart';
+import 'package:favourites/features/chats/widgets/item_card.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -359,6 +361,25 @@ void main() {
     expect(find.text('Learning'), findsOneWidget);
     expect(find.text('Development'), findsNWidgets(2));
     expect(find.text('#db'), findsOneWidget);
+  });
+
+  testWidgets('wide windows cap and right-align the content column', (
+    tester,
+  ) async {
+    useWideWindow(tester);
+    await pumpApp(tester);
+
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    final card = find.byType(ItemCard).first;
+    expect(tester.getSize(card).width, 760);
+    final paneRight = tester.getTopRight(find.byType(ChatViewPanel)).dx;
+    expect(tester.getTopRight(card).dx, closeTo(paneRight - 16, 1));
+    expect(
+      tester.getSize(find.byKey(const Key('composer-input'))).width,
+      760,
+    );
   });
 
   testWidgets('opening a chat keeps one page and Esc closes it', (

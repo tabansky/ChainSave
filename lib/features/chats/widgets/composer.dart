@@ -9,6 +9,8 @@ import '../../../core/settings/storage_limits.dart';
 import '../../../core/store/app_store.dart';
 import '../../../core/text/tags.dart';
 
+const _maxContentWidth = 760.0;
+
 class Composer extends ConsumerStatefulWidget {
   const Composer({super.key, required this.chat});
 
@@ -116,64 +118,70 @@ class _ComposerState extends ConsumerState<Composer> {
       decoration: BoxDecoration(
         border: Border(top: BorderSide(color: scheme.outlineVariant)),
       ),
-      child: Column(
-        children: [
-          if (_pending.isNotEmpty) ...[
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: [
-                  for (var i = 0; i < _pending.length; i++)
-                    _PendingChip(
-                      fileName: _pending[i].fileName,
-                      onRemove: () => _removePending(i),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-          TextField(
-            key: const Key('composer-input'),
-            controller: _text,
-            minLines: 1,
-            maxLines: 5,
-            textCapitalization: TextCapitalization.sentences,
-            decoration: InputDecoration(
-              hintText: s.composerHint,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _maxContentWidth),
+          child: Column(
             children: [
-              Expanded(
-                child: TextField(
-                  controller: _tags,
-                  decoration: InputDecoration(
-                    hintText: s.tagsHint,
-                    prefixText: '# ',
-                    isDense: true,
+              if (_pending.isNotEmpty) ...[
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      for (var i = 0; i < _pending.length; i++)
+                        _PendingChip(
+                          fileName: _pending[i].fileName,
+                          onRemove: () => _removePending(i),
+                        ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                key: const Key('composer-input'),
+                controller: _text,
+                minLines: 1,
+                maxLines: 5,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: InputDecoration(
+                  hintText: s.composerHint,
+                ),
               ),
-              const SizedBox(width: 8),
-              IconButton(
-                onPressed: _pickFiles,
-                tooltip: s.attachFile,
-                icon: const Icon(Icons.attach_file, size: 20),
-              ),
-              const SizedBox(width: 4),
-              FilledButton.icon(
-                key: const Key('composer-save'),
-                onPressed: _canSave && !_saving ? _save : null,
-                icon: const Icon(Icons.arrow_upward, size: 18),
-                label: Text(s.save),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _tags,
+                      decoration: InputDecoration(
+                        hintText: s.tagsHint,
+                        prefixText: '# ',
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  IconButton(
+                    onPressed: _pickFiles,
+                    tooltip: s.attachFile,
+                    icon: const Icon(Icons.attach_file, size: 20),
+                  ),
+                  const SizedBox(width: 4),
+                  FilledButton.icon(
+                    key: const Key('composer-save'),
+                    onPressed: _canSave && !_saving ? _save : null,
+                    icon: const Icon(Icons.arrow_upward, size: 18),
+                    label: Text(s.save),
+                  ),
+                ],
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
