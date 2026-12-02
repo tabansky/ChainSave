@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/i18n/app_strings.dart';
+import '../../core/models/chat.dart';
 import '../../core/store/app_store.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/name_dialog.dart';
 import 'widgets/chat_tile.dart';
@@ -36,6 +38,44 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
     if (name == null || !mounted) return;
     final chat = await ref.read(appStoreProvider.notifier).createChat(name);
     if (mounted) context.go('/?chat=${chat.id}');
+  }
+
+  Future<void> _showChatMenu(Chat chat, TapDownDetails details) async {
+    final s = AppStrings.of(context);
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        details.globalPosition.dx,
+        details.globalPosition.dy,
+        0,
+        0,
+      ),
+      items: [
+        PopupMenuItem(value: 'rename', child: Text(s.rename)),
+        PopupMenuItem(value: 'delete', child: Text(s.delete)),
+      ],
+    );
+    if (action == null || !mounted) return;
+
+    if (action == 'rename') {
+      final name = await showNameDialog(
+        context,
+        title: s.renameChat,
+        confirmLabel: s.save,
+        initialValue: chat.name,
+      );
+      if (name == null || !mounted) return;
+      await ref.read(appStoreProvider.notifier).renameChat(chat.id, name);
+    } else if (action == 'delete') {
+      final confirmed = await confirmDelete(
+        context,
+        title: s.deleteChatTitle,
+        message: s.deleteChatMessage(chat.name),
+      );
+      if (!confirmed || !mounted) return;
+      await ref.read(appStoreProvider.notifier).deleteChat(chat.id);
+      if (mounted && widget.selectedChatId == chat.id) context.go('/');
+    }
   }
 
   @override
@@ -143,6 +183,9 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                         itemCount: items.length,
                         selected: chat.id == widget.selectedChatId,
                         onTap: () => context.go('/?chat=${chat.id}'),
+                        onSecondaryTapDown: chat.isSaved
+                            ? null
+                            : (details) => _showChatMenu(chat, details),
                       );
                     },
                   ),

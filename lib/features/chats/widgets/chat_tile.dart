@@ -13,6 +13,7 @@ class ChatTile extends StatelessWidget {
     required this.itemCount,
     required this.selected,
     required this.onTap,
+    this.onSecondaryTapDown,
   });
 
   final Chat chat;
@@ -20,6 +21,7 @@ class ChatTile extends StatelessWidget {
   final int itemCount;
   final bool selected;
   final VoidCallback onTap;
+  final void Function(TapDownDetails)? onSecondaryTapDown;
 
   @override
   Widget build(BuildContext context) {
@@ -30,70 +32,86 @@ class ChatTile extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Material(
-        color: selected ? scheme.surfaceContainerHighest : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 20,
-                  backgroundColor: chat.isSaved
-                      ? scheme.primary.withValues(alpha: 0.14)
-                      : scheme.surfaceContainerHighest,
-                  child: Icon(
-                    chat.isSaved
-                        ? Icons.bookmark_outline
-                        : Icons.folder_outlined,
-                    size: 20,
-                    color: chat.isSaved
-                        ? scheme.primary
-                        : scheme.onSurfaceVariant,
-                  ),
+      child: MouseRegion(
+        key: const Key('chat-tile-cursor'),
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onSecondaryTapDown: onSecondaryTapDown,
+          child: Material(
+            color: selected
+                ? scheme.surfaceContainerHighest
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              onTap: onTap,
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 9,
                 ),
-                const SizedBox(width: 11),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                child: Row(
+                  children: [
+                    CircleAvatar(
+                      radius: 20,
+                      backgroundColor: chat.isSaved
+                          ? scheme.primary.withValues(alpha: 0.14)
+                          : scheme.surfaceContainerHighest,
+                      child: Icon(
+                        chat.isSaved
+                            ? Icons.bookmark_outline
+                            : Icons.folder_outlined,
+                        size: 20,
+                        color: chat.isSaved
+                            ? scheme.primary
+                            : scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(width: 11),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Expanded(
-                            child: Text(
-                              chat.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                fontWeight: FontWeight.w600,
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  chat.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
+                              if (lastItem != null)
+                                Text(
+                                  formatTimestamp(
+                                    lastItem!.createdAt,
+                                    strings: s,
+                                  ),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            preview,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
                           ),
-                          if (lastItem != null)
-                            Text(
-                              formatTimestamp(lastItem!.createdAt, strings: s),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            ),
                         ],
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        preview,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
           ),
         ),

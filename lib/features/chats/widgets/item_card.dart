@@ -11,11 +11,13 @@ class ItemCard extends StatelessWidget {
     required this.item,
     required this.onDelete,
     this.onOpen,
+    this.onSecondaryTapDown,
   });
 
   final Item item;
   final VoidCallback onDelete;
   final ValueChanged<Attachment>? onOpen;
+  final void Function(TapDownDetails)? onSecondaryTapDown;
 
   @override
   Widget build(BuildContext context) {
@@ -23,66 +25,70 @@ class ItemCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
 
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (item.text != null) ...[
-            Text(item.text!, style: theme.textTheme.bodyMedium),
-            const SizedBox(height: 10),
-          ],
-          if (item.url != null) ...[
-            LinkPreviewCard(item: item),
-            const SizedBox(height: 10),
-          ],
-          if (item.attachments.isNotEmpty) ...[
-            Wrap(
-              spacing: 6,
-              runSpacing: 6,
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapDown: onSecondaryTapDown,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(14, 12, 8, 8),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: scheme.outlineVariant),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (item.text != null) ...[
+              Text(item.text!, style: theme.textTheme.bodyMedium),
+              const SizedBox(height: 10),
+            ],
+            if (item.url != null) ...[
+              LinkPreviewCard(item: item),
+              const SizedBox(height: 10),
+            ],
+            if (item.attachments.isNotEmpty) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final attachment in item.attachments)
+                    _AttachmentChip(
+                      attachment: attachment,
+                      onTap: onOpen == null ? null : () => onOpen!(attachment),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+            ],
+            Row(
               children: [
-                for (final attachment in item.attachments)
-                  _AttachmentChip(
-                    attachment: attachment,
-                    onTap: onOpen == null ? null : () => onOpen!(attachment),
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: [for (final tag in item.tags) _TagChip(tag: tag)],
                   ),
+                ),
+                Text(
+                  formatTimestamp(item.createdAt, strings: s),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                IconButton(
+                  onPressed: onDelete,
+                  tooltip: s.deleteItem,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(
+                    Icons.delete_outline,
+                    size: 18,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 10),
           ],
-          Row(
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [for (final tag in item.tags) _TagChip(tag: tag)],
-                ),
-              ),
-              Text(
-                formatTimestamp(item.createdAt, strings: s),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-              IconButton(
-                onPressed: onDelete,
-                tooltip: s.deleteItem,
-                visualDensity: VisualDensity.compact,
-                icon: Icon(
-                  Icons.delete_outline,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ],
+        ),
       ),
     );
   }

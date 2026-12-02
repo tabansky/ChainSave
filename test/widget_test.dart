@@ -17,6 +17,7 @@ import 'package:favourites/core/store/providers.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:favourites/features/chats/chats_screen.dart';
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,13 +32,13 @@ class _FakeAttachmentPicker implements AttachmentPicker {
   final String path;
   @override
   Future<List<PickedAttachment>> pickFiles() async => [
-        PickedAttachment(
-          fileName: 'photo.png',
-          sizeBytes: 3,
-          kind: AttachmentKind.image,
-          path: path,
-        ),
-      ];
+    PickedAttachment(
+      fileName: 'photo.png',
+      sizeBytes: 3,
+      kind: AttachmentKind.image,
+      path: path,
+    ),
+  ];
 }
 
 class _FakeFileOpener implements FileOpener {
@@ -509,5 +510,109 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const Key('link-preview-image')), findsOneWidget);
+  });
+
+  testWidgets('right-clicking a chat offers rename and delete', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Development'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Rename'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
+  testWidgets('Saved chat exposes no context menu', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('Saved'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Rename'), findsNothing);
+  });
+
+  testWidgets('chat tiles show the click cursor', (tester) async {
+    await pumpApp(tester);
+    final region = tester.widget<MouseRegion>(
+      find.byKey(const Key('chat-tile-cursor')).first,
+    );
+    expect(region.cursor, SystemMouseCursors.click);
+  });
+
+  testWidgets('right-clicking an item offers link and delete actions', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      seed: (db) async {
+        final items = ItemRepository(db, HlcClock(deviceId: 'test-device'));
+        final chat = (await db.select(db.chats).get()).firstWhere(
+          (chat) => chat.name == 'Development',
+        );
+        await items.add(
+          chatId: chat.id,
+          text: 'A note',
+          url: Uri.parse('https://example.org/a'),
+        );
+      },
+    );
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open link'), findsNothing);
+    await tester.tap(find.text('A note'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Open link'), findsOneWidget);
+    expect(find.text('Copy link'), findsOneWidget);
+    expect(find.text('Copy text'), findsOneWidget);
+    expect(find.text('Refresh preview'), findsOneWidget);
+    expect(find.text('Delete'), findsOneWidget);
+  });
+
+  testWidgets('item menu opens the link and copies it', (tester) async {
+    final opener = _FakeUrlOpener();
+    final clipboard = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          clipboard.add((call.arguments as Map)['text'] as String);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await pumpApp(
+      tester,
+      urlOpener: opener,
+      seed: (db) async {
+        final items = ItemRepository(db, HlcClock(deviceId: 'test-device'));
+        final chat = (await db.select(db.chats).get()).firstWhere(
+          (chat) => chat.name == 'Development',
+        );
+        await items.add(
+          chatId: chat.id,
+          text: 'A note',
+          url: Uri.parse('https://example.org/a'),
+        );
+      },
+    );
+    await tester.tap(find.text('Development'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('A note'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy link'));
+    await tester.pumpAndSettle();
+    expect(clipboard, ['https://example.org/a']);
+    expect(find.text('Copied'), findsOneWidget);
+
+    await tester.tap(find.text('A note'), buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open link'));
+    await tester.pumpAndSettle();
+    expect(opener.opened, [Uri.parse('https://example.org/a')]);
   });
 }

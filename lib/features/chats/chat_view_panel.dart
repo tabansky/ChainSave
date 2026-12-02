@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/i18n/app_strings.dart';
 import '../../core/models/chat.dart';
 import '../../core/models/item.dart';
+import '../../core/settings/settings_controller.dart';
 import '../../core/storage/stored_blob.dart';
 import '../../core/store/app_store.dart';
+import '../../core/store/providers.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/name_dialog.dart';
@@ -79,6 +82,68 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
     ref.read(appStoreProvider.notifier).deleteItem(itemId);
   }
 
+  void _showSnack(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _copyToClipboard(String text) async {
+    final s = AppStrings.of(context);
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) _showSnack(s.copied);
+    } catch (_) {
+      if (mounted) _showSnack(s.couldNotCopy);
+    }
+  }
+
+  Future<void> _showItemMenu(Item item, TapDownDetails details) async {
+    final s = AppStrings.of(context);
+    final previews = ref.read(settingsProvider).value?.linkPreviews ?? true;
+    final items = <PopupMenuEntry<String>>[
+      if (item.url != null)
+        PopupMenuItem(value: 'open', child: Text(s.openLink)),
+      if (item.url != null)
+        PopupMenuItem(value: 'copy-link', child: Text(s.copyLink)),
+      if (item.text != null)
+        PopupMenuItem(value: 'copy-text', child: Text(s.copyText)),
+      if (item.url != null && previews)
+        PopupMenuItem(value: 'refresh', child: Text(s.refreshPreview)),
+      PopupMenuItem(value: 'delete', child: Text(s.delete)),
+    ];
+    final action = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromLTRB(
+        details.globalPosition.dx,
+        details.globalPosition.dy,
+        0,
+        0,
+      ),
+      items: items,
+    );
+    if (action == null || !mounted) return;
+
+    switch (action) {
+      case 'open':
+        try {
+          await ref.read(urlOpenerProvider).open(Uri.parse(item.url!));
+        } catch (_) {
+          if (mounted) _showSnack(s.openLinkFailed);
+        }
+      case 'copy-link':
+        await _copyToClipboard(item.url!);
+      case 'copy-text':
+        await _copyToClipboard(item.text!);
+      case 'refresh':
+        final applied = await ref
+            .read(appStoreProvider.notifier)
+            .refreshLinkPreview(item.id);
+        if (!applied && mounted) _showSnack(s.couldNotLoadPreview);
+      case 'delete':
+        await _deleteItem(item.id);
+    }
+  }
+
   Future<void> _openAttachment(Attachment attachment) async {
     try {
       await ref
@@ -92,9 +157,8 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
         BlobMissingException() => s.attachmentMissing,
         _ => s.couldNotOpenAttachment,
       };
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -242,6 +306,8 @@ class _ChatViewPanelState extends ConsumerState<ChatViewPanel> {
                       item: item,
                       onDelete: () => _deleteItem(item.id),
                       onOpen: (attachment) => _openAttachment(attachment),
+                      onSecondaryTapDown: (details) =>
+                          _showItemMenu(item, details),
                     );
                   },
                 ),
