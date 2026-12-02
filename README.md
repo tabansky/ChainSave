@@ -11,13 +11,16 @@ The local core foundation is in place:
   `SQLite format 3` header.
 - Database key and device ID stored in the OS keyring
   (`flutter_secure_storage`); no secrets on disk.
-- In-chat full-text search over item text, URL titles and tags (FTS5).
-- Responsive chat list / chat view with light and dark themes.
+- In-chat full-text search over item text, URL, tags and file names (FTS5);
+  the title/description columns are ready for link metadata.
+- Responsive chat list / chat view (resizable sidebar on wide windows) with
+  light and dark themes; the GTK title bar follows the app theme.
 - Encrypted file attachments: each file is encrypted with its own
   secretstream key inside a `FAV1` container, attached from the composer and
-  opened from the chat view. Blobs are collected when their item or chat is
-  deleted, with an orphan sweep at startup. Defaults are 500 MB per file and
-  10 GB total.
+  opened from the chat view. Opening writes a temporary plaintext copy that
+  is deleted after 5 minutes and swept at startup. Blobs are collected when
+  their item or chat is deleted, with an orphan sweep at startup. Defaults
+  are 500 MB per file and 10 GB total.
 
 Not yet implemented: pin/LRU eviction and peer fetch, drag & drop and
 clipboard file paste, a settings UI for storage limits and usage, persisted
