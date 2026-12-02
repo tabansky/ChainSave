@@ -8,7 +8,8 @@ import 'package:favourites/core/repositories/item_repository.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-const _key = '000102030405060708090a0b0c0d0e0f'
+const _key =
+    '000102030405060708090a0b0c0d0e0f'
     '101112131415161718191a1b1c1d1e1f';
 
 class MemorySecretStore implements SecretStore {
@@ -42,6 +43,7 @@ Future<AppDatabase> createTestDatabase() async {
     ),
   );
   await db.customSelect('SELECT 1').getSingle();
+  addTearDown(db.close);
   return db;
 }
 

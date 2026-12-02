@@ -1,0 +1,125 @@
+import '../db/app_database.dart';
+import 'entity_payload.dart';
+import 'hashing.dart';
+
+const syncSchemaVersion = 1;
+
+class ManifestEntity {
+  const ManifestEntity({
+    required this.type,
+    required this.id,
+    required this.hlc,
+    required this.deleted,
+    required this.versionHash,
+  });
+
+  final String type;
+  final String id;
+  final String hlc;
+  final bool deleted;
+  final String versionHash;
+
+  Map<String, Object?> toJson() => {
+    'deleted': deleted,
+    'hlc': hlc,
+    'id': id,
+    'type': type,
+    'versionHash': versionHash,
+  };
+}
+
+class ManifestBlob {
+  const ManifestBlob({
+    required this.id,
+    required this.hash,
+    required this.size,
+  });
+
+  final String id;
+  final String hash;
+  final int size;
+
+  Map<String, Object?> toJson() => {'hash': hash, 'id': id, 'size': size};
+}
+
+/// Canonical current state (spec §9.1). `epoch` and `spaceId` are transport
+/// metadata and are excluded from the state hash.
+class SyncManifest {
+  const SyncManifest({
+    required this.spaceId,
+    required this.epoch,
+    required this.schemaVersion,
+    required this.entities,
+    required this.blobs,
+  });
+
+  final String spaceId;
+  final int epoch;
+  final int schemaVersion;
+  final List<ManifestEntity> entities;
+  final List<ManifestBlob> blobs;
+
+  Map<String, Object?> get state => {
+    'blobs': [for (final blob in blobs) blob.toJson()],
+    'entities': [for (final entity in entities) entity.toJson()],
+    'schemaVersion': schemaVersion,
+  };
+
+  String stateHash(List<int> spaceHashKey) =>
+      manifestStateHash(spaceHashKey: spaceHashKey, state: state);
+}
+
+Future<SyncManifest> buildSyncManifest(
+  AppDatabase db, {
+  required String spaceId,
+  required List<int> spaceHashKey,
+  int epoch = 0,
+  int schemaVersion = syncSchemaVersion,
+}) => db.transaction(() async {
+  final chats = await db.select(db.chats).get();
+  final items = await db.select(db.items).get();
+  final attachments = await db.select(db.attachments).get();
+  final tags = await db.select(db.itemTags).get();
+  final blobs = await db.select(db.blobs).get();
+
+  final tagsByItem = <String, List<ItemTagRow>>{};
+  for (final tag in tags) {
+    (tagsByItem[tag.itemId] ??= []).add(tag);
+  }
+
+  final entities =
+      <ManifestEntity>[
+        for (final row in chats) _entry(chatSyncEntity(row), spaceHashKey),
+        for (final row in items)
+          _entry(
+            itemSyncEntity(row, tags: tagsByItem[row.id] ?? const []),
+            spaceHashKey,
+          ),
+        for (final row in attachments)
+          _entry(attachmentSyncEntity(row), spaceHashKey),
+      ]..sort((a, b) {
+        final byType = a.type.compareTo(b.type);
+        return byType != 0 ? byType : a.id.compareTo(b.id);
+      });
+
+  final manifestBlobs = [
+    for (final row in blobs)
+      ManifestBlob(id: row.id, hash: row.sha256, size: row.sizeBytes),
+  ]..sort((a, b) => a.id.compareTo(b.id));
+
+  return SyncManifest(
+    spaceId: spaceId,
+    epoch: epoch,
+    schemaVersion: schemaVersion,
+    entities: entities,
+    blobs: manifestBlobs,
+  );
+});
+
+ManifestEntity _entry(SyncEntity entity, List<int> key) => ManifestEntity(
+  type: entity.type,
+  id: entity.id,
+  hlc: entity.hlc,
+  deleted: entity.deleted,
+  versionHash: entity.versionHash(key),
+);
