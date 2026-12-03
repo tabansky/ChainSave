@@ -112,6 +112,38 @@ class ChangeSet {
   /// Unsigned plaintext entries behind [manifestDelta].
   final List<ManifestEntity> deltaEntities;
 
+  factory ChangeSet.fromJson(Map<String, Object?> json) {
+    try {
+      final signature = base64Decode(json['signature'] as String);
+      if (signature.length != 64) {
+        throw const FormatException('signature must be 64 bytes');
+      }
+      return ChangeSet(
+        baseStateHash: json['baseStateHash'] as String,
+        blobs: [
+          for (final raw in json['blobs'] as List<Object?>)
+            _manifestBlob(raw as Map<String, Object?>),
+        ],
+        changeId: json['changeId'] as String,
+        createdAt: json['createdAt'] as int,
+        entities: [
+          for (final raw in json['entities'] as List<Object?>)
+            base64Decode(raw as String),
+        ],
+        epoch: json['epoch'] as int,
+        manifestDelta: base64Decode(json['manifestDelta'] as String),
+        newStateHash: json['newStateHash'] as String,
+        schemaVersion: json['schemaVersion'] as int,
+        senderDeviceId: json['senderDeviceId'] as String,
+        spaceId: json['spaceId'] as String,
+        signature: signature,
+        deltaEntities: const [],
+      );
+    } on Object catch (error) {
+      throw ChangeSetCorrupted('Malformed change set: $error');
+    }
+  }
+
   Map<String, Object?> toPayload() => {
     'baseStateHash': baseStateHash,
     'blobs': [for (final blob in blobs) blob.toJson()],
@@ -511,6 +543,12 @@ Future<ApplyResult> _applyChangeSet(
   }
   return ApplyResult(mergedStateHash: mergedStateHash, changed: changed);
 }
+
+ManifestBlob _manifestBlob(Map<String, Object?> json) => ManifestBlob(
+  id: json['id'] as String,
+  hash: json['hash'] as String,
+  size: json['size'] as int,
+);
 
 ManifestEntity _manifestEntity(Map<String, Object?> json) => ManifestEntity(
   type: json['type'] as String,

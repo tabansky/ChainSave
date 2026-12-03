@@ -146,6 +146,62 @@ void main() {
     expect(delta['entities'], hasLength(set.deltaEntities.length));
   });
 
+  test('fromJson round-trips a built change set', () async {
+    final chat = await chats.create('Dev');
+    await items.add(chatId: chat.id, text: 'hello');
+    final original = await build();
+    final parsed = ChangeSet.fromJson(
+      jsonDecode(jsonEncode(original.toJson())) as Map<String, Object?>,
+    );
+    expect(parsed.changeId, original.changeId);
+    expect(parsed.newStateHash, original.newStateHash);
+    expect(parsed.entities, original.entities);
+    expect(parsed.manifestDelta, original.manifestDelta);
+    expect(parsed.signature, original.signature);
+    expect(parsed.deltaEntities, isEmpty);
+  });
+
+  test('fromJson rejects malformed base64 and signatures', () async {
+    final original = await build();
+    final json =
+        jsonDecode(jsonEncode(original.toJson())) as Map<String, Object?>;
+    json['entities'] = ['***'];
+    expect(() => ChangeSet.fromJson(json), throwsA(isA<ChangeSetCorrupted>()));
+
+    final badSig =
+        jsonDecode(jsonEncode(original.toJson())) as Map<String, Object?>;
+    badSig['signature'] = base64Encode([1, 2]);
+    expect(
+      () => ChangeSet.fromJson(badSig),
+      throwsA(isA<ChangeSetCorrupted>()),
+    );
+  });
+
+  test('fromJson parses blobs', () async {
+    final chat = await chats.create('Dev');
+    await items.add(
+      chatId: chat.id,
+      text: 'file',
+      attachments: [
+        StoredBlob(
+          id: 'blob-z',
+          fileName: 'z.bin',
+          path: 'z.bin',
+          sizeBytes: 3,
+          sha256: 'ab' * 32,
+          key: Uint8List.fromList(List.filled(32, 7)),
+        ),
+      ],
+    );
+    final original = await build();
+    final parsed = ChangeSet.fromJson(
+      jsonDecode(jsonEncode(original.toJson())) as Map<String, Object?>,
+    );
+    expect(parsed.blobs.single.id, original.blobs.single.id);
+    expect(parsed.blobs.single.hash, original.blobs.single.hash);
+    expect(parsed.blobs.single.size, original.blobs.single.size);
+  });
+
   test('markSynced clears rows whose hlc did not change', () async {
     final chat = await chats.create('Dev');
     await items.add(chatId: chat.id, text: 'x');
