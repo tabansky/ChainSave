@@ -45,6 +45,31 @@ pub fn b64(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
 }
 
+/// Builds an unsigned JSON request ready for `Router::oneshot`.
+pub fn json_request(method: &str, uri: &str, body: &serde_json::Value) -> Request<Body> {
+    Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::to_vec(body).expect("json body serializes"),
+        ))
+        .expect("valid request")
+}
+
+/// Builds the `POST /v1/spaces` body binding a space to an owner key and cert.
+pub fn space_body(
+    space_id: &str,
+    owner_seed: [u8; 32],
+    cert: serde_json::Value,
+) -> serde_json::Value {
+    json!({
+        "spaceId": space_id,
+        "ownerSignPub": hex::encode(pubkey(owner_seed)),
+        "cert": cert,
+    })
+}
+
 /// Builds a client-format cert signed by `issuer_seed` over its canonical payload.
 pub fn make_cert(
     space_id: &str,
@@ -123,6 +148,11 @@ pub async fn seed_device(
     .expect("insert space");
     let cert = make_cert(space_id, device_id, None, *seed, admin);
     insert_device_with_cert(pool, space_id, device_id, &pubkey(*seed), &cert).await;
+}
+
+/// Seeds a space owned by `seed` with an admin `device-a` holding a root cert.
+pub async fn seed_space(pool: &PgPool, space_id: &str, seed: [u8; 32]) {
+    seed_device(pool, space_id, "device-a", &seed, true).await;
 }
 
 pub fn now_ms() -> i64 {

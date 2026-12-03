@@ -4,6 +4,7 @@ pub mod auth;
 pub mod canonical;
 pub mod certs;
 pub mod config;
+pub mod control;
 pub mod error;
 pub mod state;
 
@@ -20,6 +21,7 @@ pub const SYNC_SCHEMA_VERSION: i64 = 1;
 pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
+        .merge(control::public_router())
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
