@@ -281,3 +281,78 @@ pub fn signed_request(
     *request.headers_mut() = headers;
     request
 }
+
+/// Builds a client-shaped change-set body.
+pub fn change_body(
+    space_id: &str,
+    sender: &str,
+    change_id: &str,
+    state_hash: &str,
+    seq: i64,
+) -> serde_json::Value {
+    json!({
+        "spaceId": space_id,
+        "senderDeviceId": sender,
+        "changeId": change_id,
+        "baseStateHash": format!("hash-{}", seq.saturating_sub(1)),
+        "newStateHash": state_hash,
+        "createdAt": 1_760_000_000_000i64 + seq,
+        "entities": [],
+        "manifestDelta": "",
+        "blobs": [],
+        "signature": "",
+        "schemaVersion": 1,
+        "epoch": 0,
+    })
+}
+
+/// Inserts a change row and advances the space head, bypassing HTTP auth.
+pub async fn push_change(
+    pool: &PgPool,
+    space_id: &str,
+    device_id: &str,
+    change_id: &str,
+    seq: i64,
+) {
+    let payload = change_body(space_id, device_id, change_id, &format!("hash-{seq}"), seq);
+    let size = serde_json::to_vec(&payload)
+        .expect("change serializes")
+        .len() as i32;
+    sqlx::query(
+        "INSERT INTO changes \
+         (space_id, change_seq, change_id, sender_device_id, epoch, payload, payload_size) \
+         VALUES ($1, $2, $3, $4, 0, $5, $6)",
+    )
+    .bind(space_id)
+    .bind(seq)
+    .bind(change_id)
+    .bind(device_id)
+    .bind(&payload)
+    .bind(size)
+    .execute(pool)
+    .await
+    .expect("insert change");
+    sqlx::query(
+        "UPDATE spaces SET head_seq = GREATEST(head_seq, $2), used_bytes = used_bytes + $3, \
+         head_state_hash = $4, head_schema_version = 1 WHERE space_id = $1",
+    )
+    .bind(space_id)
+    .bind(seq)
+    .bind(i64::from(size))
+    .bind(format!("hash-{seq}"))
+    .execute(pool)
+    .await
+    .expect("advance space head");
+}
+
+/// Reads a response body as JSON.
+pub async fn json_body(response: axum::response::Response) -> serde_json::Value {
+    use http_body_util::BodyExt;
+    let bytes = response
+        .into_body()
+        .collect()
+        .await
+        .expect("body collects")
+        .to_bytes();
+    serde_json::from_slice(&bytes).expect("body is json")
+}

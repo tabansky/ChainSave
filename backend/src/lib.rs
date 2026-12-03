@@ -6,6 +6,7 @@ pub mod certs;
 pub mod config;
 pub mod control;
 pub mod error;
+pub mod relay;
 pub mod state;
 
 use axum::Router;
@@ -23,6 +24,7 @@ pub fn app(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(control::public_router())
         .merge(control::authenticated_router(state.clone()))
+        .merge(relay::router(state.clone()))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
