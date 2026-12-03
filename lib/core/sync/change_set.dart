@@ -305,6 +305,7 @@ Future<ApplyResult> applyChangeSet(
   required IdentityState identity,
   required SyncCrypto crypto,
   DateTime? now,
+  HlcClock? clock,
 }) => db.transaction(
   () => _applyChangeSet(
     db,
@@ -312,6 +313,7 @@ Future<ApplyResult> applyChangeSet(
     identity: identity,
     crypto: crypto,
     now: now ?? DateTime.now(),
+    clock: clock,
   ),
 );
 
@@ -321,6 +323,7 @@ Future<ApplyResult> _applyChangeSet(
   required IdentityState identity,
   required SyncCrypto crypto,
   required DateTime now,
+  HlcClock? clock,
 }) async {
   if (changeSet.spaceId != identity.spaceId) {
     throw WrongSpace('Change set belongs to another space');
@@ -418,8 +421,8 @@ Future<ApplyResult> _applyChangeSet(
   // Signed values are authoritative: the unsigned `deltaEntities` convenience
   // field is never consulted for the future-HLC gate.
   for (final entity in parsed) {
-    _requireNotFuture(entity.delta.hlc, now);
-    _validatePayload(entity.delta.type, entity.payload, now);
+    _requireNotFuture(entity.delta.hlc, now, clock);
+    _validatePayload(entity.delta.type, entity.payload, now, clock);
   }
 
   final before = await buildSyncManifestInTransaction(
@@ -519,7 +522,7 @@ ManifestEntity _manifestEntity(Map<String, Object?> json) => ManifestEntity(
 
 /// Validates every HLC carried by the signed, decrypted payload before any
 /// write. Malformed values are corruption; far-future values are quarantined.
-void _requireNotFuture(Object? value, DateTime now) {
+void _requireNotFuture(Object? value, DateTime now, HlcClock? clock) {
   if (value == null) return;
   if (value is! String) {
     throw ChangeSetCorrupted('HLC is not a string');
@@ -528,6 +531,7 @@ void _requireNotFuture(Object? value, DateTime now) {
   if (isFuture(hlc, now)) {
     throw FutureHlcQuarantined('HLC $value is too far in the future');
   }
+  clock?.observeHlc(hlc);
 }
 
 Hlc _parseHlc(String value) {
@@ -542,15 +546,16 @@ void _validatePayload(
   String type,
   Map<String, Object?> payload,
   DateTime now,
+  HlcClock? clock,
 ) {
-  _requireNotFuture(payload['hlc'], now);
+  _requireNotFuture(payload['hlc'], now, clock);
   final fieldHlc = payload['fieldHlc'];
   if (fieldHlc != null) {
     if (fieldHlc is! Map) {
       throw ChangeSetCorrupted('fieldHlc must be an object');
     }
     for (final value in fieldHlc.values) {
-      _requireNotFuture(value, now);
+      _requireNotFuture(value, now, clock);
     }
   }
   if (type != 'item') return;
@@ -578,7 +583,7 @@ void _validatePayload(
     if (!normalizedTags.add(normalized)) {
       throw ChangeSetCorrupted('Duplicate item tag $normalized');
     }
-    _requireNotFuture(hlc, now);
+    _requireNotFuture(hlc, now, clock);
   }
 }
 

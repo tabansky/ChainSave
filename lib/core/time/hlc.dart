@@ -51,6 +51,18 @@ class HlcClock {
     _last = hlc;
     return hlc;
   }
+
+  /// Records a remote HLC so the next local edit sorts after it.
+  void observeHlc(Hlc hlc) {
+    final last = _last;
+    if (last == null ||
+        hlc.physicalMs > last.physicalMs ||
+        (hlc.physicalMs == last.physicalMs && hlc.counter > last.counter)) {
+      _last = Hlc(hlc.physicalMs, hlc.counter, deviceId);
+    }
+  }
+
+  void observe(String value) => observeHlc(Hlc.parse(value));
 }
 
 bool isFuture(

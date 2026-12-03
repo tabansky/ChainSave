@@ -13,6 +13,8 @@ import '../platform/url_opener.dart';
 import '../preview/link_preview.dart';
 import '../settings/storage_limits.dart';
 import '../storage/blob_store.dart';
+import '../time/hlc.dart';
+import '../time/hlc_store.dart';
 
 final keyManagerProvider = Provider<KeyManager>(
   (ref) => KeyManager(store: SecureStorageSecretStore()),
@@ -34,6 +36,17 @@ final databaseProvider = FutureProvider<AppDatabase>((ref) async {
 final storageLimitsProvider = Provider<StorageLimits>(
   (_) => const StorageLimits(),
 );
+
+/// One clock per app session, shared by repositories and sync applies so a
+/// later local edit always sorts after everything already observed.
+final hlcClockProvider = FutureProvider<HlcClock>((ref) async {
+  final db = await ref.watch(databaseProvider.future);
+  final deviceId = await ref.watch(keyManagerProvider).deviceId();
+  final clock = HlcClock(deviceId: deviceId);
+  final max = await readMaxHlcText(db);
+  if (max != null) clock.observe(max);
+  return clock;
+});
 
 final storageUsageProvider = FutureProvider.autoDispose<int>((ref) async {
   final db = await ref.watch(databaseProvider.future);

@@ -13,7 +13,6 @@ import '../repositories/chat_repository.dart';
 import '../repositories/item_repository.dart';
 import '../settings/settings_controller.dart';
 import '../storage/blob_store.dart';
-import '../time/hlc.dart';
 import 'providers.dart';
 
 class AppState {
@@ -63,9 +62,7 @@ class AppStore extends AsyncNotifier<AppState> {
   @override
   Future<AppState> build() async {
     final db = await ref.watch(databaseProvider.future);
-    final clock = HlcClock(
-      deviceId: await ref.watch(keyManagerProvider).deviceId(),
-    );
+    final clock = await ref.watch(hlcClockProvider.future);
     _chats = ChatRepository(db, clock);
     _items = ItemRepository(db, clock);
     _previews = LinkPreviewRepository(db);

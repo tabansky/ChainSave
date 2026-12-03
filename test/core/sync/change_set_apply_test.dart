@@ -600,6 +600,41 @@ void main() {
     expect(found.single.text, 'Привет 👋');
   });
 
+  test('apply advances the shared clock past a remote HLC', () async {
+    final receiverClock = HlcClock(deviceId: identity.deviceId);
+    await senderDb
+        .into(senderDb.chats)
+        .insert(
+          ChatsCompanion.insert(
+            id: 'future-chat',
+            name: 'Future',
+            nameNormalized: 'future',
+            hlc: Hlc(
+              DateTime.now()
+                  .add(const Duration(minutes: 5))
+                  .millisecondsSinceEpoch,
+              0,
+              identity.deviceId,
+            ).text,
+            createdAt: 1,
+            updatedAt: 1,
+          ),
+        );
+    await markDirty(senderDb, 'chat', 'future-chat');
+    final set = await build(senderDb, baseStateHash: emptyStateHash);
+    await applyChangeSet(
+      receiverDb,
+      set,
+      identity: identity,
+      crypto: crypto,
+      clock: receiverClock,
+    );
+    expect(
+      receiverClock.next().text.compareTo(set.deltaEntities.single.hlc),
+      greaterThan(0),
+    );
+  });
+
   test('seeded Saved chats converge through a backfilled change set', () async {
     // UUIDv5 needs a UUID namespace input; the value only has to be shared.
     const seedSpace = '00000000-0000-4000-8000-000000000001';
