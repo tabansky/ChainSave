@@ -94,11 +94,7 @@ PairingController _pairingController({
   keyManager: keyManager,
   identityRepository: identityRepository,
   pairingClientFactory: (baseUrl, identity) => HttpPairingClient(
-    http: SignedHttp(
-      baseUrl: baseUrl,
-      identity: identity,
-      crypto: crypto,
-    ),
+    http: SignedHttp(baseUrl: baseUrl, identity: identity, crypto: crypto),
   ),
   pairingCrypto: PairingCrypto(crypto),
   crypto: crypto,
@@ -109,11 +105,8 @@ PairingController _pairingController({
     http: SignedHttp(baseUrl: baseUrl, identity: identity, crypto: crypto),
     identity: identity,
   ),
-  relayClientFactory: (baseUrl, identity, crypto) => HttpRelayClient(
-    baseUrl: baseUrl,
-    identity: identity,
-    crypto: crypto,
-  ),
+  relayClientFactory: (baseUrl, identity, crypto) =>
+      HttpRelayClient(baseUrl: baseUrl, identity: identity, crypto: crypto),
   pollInterval: const Duration(milliseconds: 100),
   reloadAppStore: reloadAppStore,
 );
@@ -162,17 +155,13 @@ Future<_Client> _source(SyncCrypto crypto, String backendUrl) async {
     tags: ['pairing', 'alpha'],
   );
   final research = await ChatRepository(db, clock).create('Research');
-  await ItemRepository(db, clock).add(
-    chatId: research.id,
-    text: 'Pre-pairing research note',
-    tags: ['beta'],
-  );
+  await ItemRepository(
+    db,
+    clock,
+  ).add(chatId: research.id, text: 'Pre-pairing research note', tags: ['beta']);
 
-  await (db.update(
-    db.spaceConfigs,
-  )..where((table) => table.id.equals(1))).write(
-    SpaceConfigsCompanion(primaryRelayUrl: Value(backendUrl)),
-  );
+  await (db.update(db.spaceConfigs)..where((table) => table.id.equals(1)))
+      .write(SpaceConfigsCompanion(primaryRelayUrl: Value(backendUrl)));
 
   return _Client(
     db: db,
@@ -280,13 +269,8 @@ void main() {
 
       expect(await target.identityRepository.load(), isNotNull);
 
-      final code = await target.controller.startTarget(
-        serverUrl: url,
-      );
-      await source.controller.startSource(
-        serverUrl: url,
-        code: code,
-      );
+      final code = await target.controller.startTarget(serverUrl: url);
+      await source.controller.startSource(serverUrl: url, code: code);
 
       await _waitFor(
         () =>
@@ -330,21 +314,11 @@ void main() {
       expect(
         {
           for (final item in targetItems)
-            item.id: [
-              item.chatId,
-              item.itemText,
-              item.createdAt,
-              item.deleted,
-            ],
+            item.id: [item.chatId, item.itemText, item.createdAt, item.deleted],
         },
         {
           for (final item in sourceItems)
-            item.id: [
-              item.chatId,
-              item.itemText,
-              item.createdAt,
-              item.deleted,
-            ],
+            item.id: [item.chatId, item.itemText, item.createdAt, item.deleted],
         },
       );
 
@@ -391,6 +365,25 @@ void main() {
       expect(freshTags.map((tag) => tag.tagNormalized), contains('fresh'));
       final freshHits = await targetRepo.search(savedChatId, 'delta');
       expect(freshHits.map((item) => item.id), contains(freshId));
+
+      // target -> source: the source must trust the newly paired device.
+      final backId = (await ItemRepository(target.db, target.clock).add(
+        chatId: savedChatId,
+        text: 'Target pairing delta',
+        tags: ['back'],
+      )).id;
+      await target.sync.syncNow();
+      await source.sync.syncNow();
+
+      final back = await (source.db.select(
+        source.db.items,
+      )..where((table) => table.id.equals(backId))).getSingle();
+      expect(back.itemText, 'Target pairing delta');
+      expect(back.deleted, isFalse);
+      final backTags = await (source.db.select(
+        source.db.itemTags,
+      )..where((table) => table.itemId.equals(backId))).get();
+      expect(backTags.map((tag) => tag.tagNormalized), contains('back'));
 
       // Drain any run scheduled by the end of pairing before teardown.
       await source.sync.syncNow();

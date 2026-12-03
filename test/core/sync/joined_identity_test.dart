@@ -48,6 +48,42 @@ void main() {
     expect(await store.read('chainsave.sync.space_hash_key'), isNotNull);
   });
 
+  test('writeJoinedIdentity clears a stale pending enable marker', () async {
+    final store = MemorySecretStore();
+    final db = await createTestDatabase();
+    final keyManager = KeyManager(store: store);
+    final identity = SyncIdentity(
+      db: db,
+      keyManager: keyManager,
+      crypto: crypto,
+    );
+    await keyManager.writeString(pendingEnableName, '1');
+    expect(await identity.load(), isNull);
+
+    final cert = createPeerCert(
+      spaceId: 'space-1',
+      deviceId: await keyManager.deviceId(),
+      issuerDeviceId: 'device-a',
+      issuerSeed: List<int>.filled(32, 8),
+      signPub: List<int>.filled(32, 1),
+      wrapPub: List<int>.filled(32, 2),
+    );
+    await identity.writeJoinedIdentity(
+      spaceId: 'space-1',
+      ownerSignPub: crypto.signPublicKey(List<int>.filled(32, 7)),
+      deviceSignSeed: List<int>.filled(32, 3),
+      deviceWrapSecret: List<int>.filled(32, 4),
+      spaceHashKey: List<int>.filled(32, 5),
+      spaceKeys: {0: List<int>.filled(32, 6)},
+      cert: cert,
+    );
+
+    expect(await store.read(pendingEnableName), isNull);
+    final loaded = await identity.load();
+    expect(loaded, isNotNull);
+    expect(loaded!.spaceId, 'space-1');
+  });
+
   test('writeJoinedIdentity rejects a malformed key or epoch', () async {
     final store = MemorySecretStore();
     final db = await createTestDatabase();

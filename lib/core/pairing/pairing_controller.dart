@@ -75,11 +75,12 @@ class PairingController {
 
   IdentityState? _sourceIdentity;
   ({List<int> publicKey, List<int> secretKey})? _ephemeral;
-  List<int>? _sourceProbe;
+  List<int>? _sourceSeed;
   List<int>? _sessionKey;
   TargetDevice? _targetDevice;
 
   String? _targetDeviceId;
+  List<int>? _targetSeed;
   List<int>? _targetSignSeed;
   ({List<int> publicKey, List<int> secretKey})? _targetWrap;
 
@@ -94,10 +95,12 @@ class PairingController {
     try {
       _emit(phase: PairingPhase.creatingCode);
       final deviceId = await keyManager.deviceId();
+      final seed = crypto.sodium.randombytes.buf(32);
       final signSeed = crypto.sodium.randombytes.buf(32);
       final wrap = crypto.generateWrapKeyPair();
       final ephemeral = pairingCrypto.generateEphemeral();
       _targetDeviceId = deviceId;
+      _targetSeed = seed;
       _targetSignSeed = signSeed;
       _targetWrap = wrap;
       _ephemeral = ephemeral;
@@ -134,10 +137,16 @@ class PairingController {
       if (identity == null) {
         throw IdentityException('Sync identity is not enabled');
       }
+      final cert = await identityRepository.loadCert();
+      if (cert == null) {
+        throw IdentityException('Sync device certificate is missing');
+      }
       _sourceIdentity = identity;
       _serverUrl = serverUrl;
       final ephemeral = pairingCrypto.generateEphemeral();
       _ephemeral = ephemeral;
+      final seed = crypto.sodium.randombytes.buf(32);
+      _sourceSeed = seed;
       final client = _clientFor(serverUrl, identity);
       _client = client;
 
@@ -154,10 +163,12 @@ class PairingController {
       final probe = pairingCrypto.makeProbe(
         pairingId: join.pairingId,
         role: 'source',
+        seed: seed,
+        deviceSignPub: cert.signPub,
+        deviceWrapPub: cert.wrapPub,
         ownSecret: ephemeral.secretKey,
         peerPublic: _decodeHex(join.target.ephemeralPub),
       );
-      _sourceProbe = probe;
       await client.putSourceProbe(pairingId: join.pairingId, probe: probe);
       _flow = _track(_sourceFlow());
     } catch (_) {
@@ -220,25 +231,37 @@ class PairingController {
     );
     final targetProbe = base64Decode(status.target.targetProbe!);
     final targetEphemeral = _decodeHex(status.target.ephemeralPub);
-    pairingCrypto.openProbe(
+    final opened = pairingCrypto.openProbe(
       pairingId: pairingId,
       role: 'source',
       ownSecret: ephemeral.secretKey,
       peerPublic: targetEphemeral,
       probe: targetProbe,
     );
+    if (!_sameBytes(
+          opened.deviceSignPub,
+          _decodeHex(status.target.deviceSignPub),
+        ) ||
+        !_sameBytes(
+          opened.deviceWrapPub,
+          _decodeHex(status.target.deviceWrapPub),
+        )) {
+      throw const PairingCryptoException(
+        'Target probe does not match the pairing session',
+      );
+    }
     _targetDevice = status.target;
-    final sourceProbe = _sourceProbe!;
+    final sourceSeed = _sourceSeed!;
     _sessionKey = pairingCrypto.sessionKey(
       pairingId: pairingId,
-      sourceProbe: sourceProbe,
-      targetProbe: targetProbe,
+      sourceSeed: sourceSeed,
+      targetSeed: opened.seed,
     );
     await _waitForSas(
       pairingCrypto.sas(
         pairingId: pairingId,
-        sourceProbe: sourceProbe,
-        targetProbe: targetProbe,
+        sourceSeed: sourceSeed,
+        targetSeed: opened.seed,
       ),
     );
 
@@ -269,6 +292,13 @@ class PairingController {
         signPub: _decodeHex(target.deviceSignPub),
         wrapPub: _decodeHex(target.deviceWrapPub),
         crypto: crypto,
+      );
+      // Trust the joined device before its changes can reach the relay.
+      await upsertTrustedDevice(
+        db,
+        cert,
+        crypto: crypto,
+        issuerPublicKey: crypto.signPublicKey(identity.deviceSignSeed),
       );
       final envelope = crypto.sealTo(
         publicKey: _decodeHex(target.deviceWrapPub),
@@ -310,30 +340,34 @@ class PairingController {
     );
     final sourceProbe = base64Decode(poll.sourceProbe!);
     final sourceEphemeral = _decodeHex(poll.sourceEphemeralPub!);
-    pairingCrypto.openProbe(
+    final opened = pairingCrypto.openProbe(
       pairingId: pairingId,
       role: 'target',
       ownSecret: ephemeral.secretKey,
       peerPublic: sourceEphemeral,
       probe: sourceProbe,
     );
+    final targetSeed = _targetSeed!;
     final targetProbe = pairingCrypto.makeProbe(
       pairingId: pairingId,
       role: 'target',
+      seed: targetSeed,
+      deviceSignPub: crypto.signPublicKey(_targetSignSeed!),
+      deviceWrapPub: _targetWrap!.publicKey,
       ownSecret: ephemeral.secretKey,
       peerPublic: sourceEphemeral,
     );
     await _client!.putTargetProbe(pairingId: pairingId, probe: targetProbe);
     _sessionKey = pairingCrypto.sessionKey(
       pairingId: pairingId,
-      sourceProbe: sourceProbe,
-      targetProbe: targetProbe,
+      sourceSeed: opened.seed,
+      targetSeed: targetSeed,
     );
     await _waitForSas(
       pairingCrypto.sas(
         pairingId: pairingId,
-        sourceProbe: sourceProbe,
-        targetProbe: targetProbe,
+        sourceSeed: opened.seed,
+        targetSeed: targetSeed,
       ),
     );
 
@@ -401,10 +435,20 @@ class PairingController {
         serverUrl: _serverUrl!,
         roster: roster,
       );
-      await syncController.rebindAfterJoin();
-      await reloadAppStore?.call();
+      // The join is committed. Do not let local rebind/reload failures skip
+      // complete and leave the device to TTL cleanup.
+      await client.complete(pairingId);
+      try {
+        await syncController.rebindAfterJoin();
+      } catch (_) {
+        // Best-effort: the persisted identity survives and the next run rebinds.
+      }
+      try {
+        await reloadAppStore?.call();
+      } catch (_) {
+        // Best-effort: the UI can reload on its next rebuild.
+      }
     });
-    await client.complete(pairingId);
     _emit(phase: PairingPhase.complete);
     // Cleanup after a successful import is best-effort.
     try {

@@ -177,6 +177,7 @@ class _FakeBackend {
   final roster = <String, DeviceCert>{};
   SpaceInfo? space;
   bool tamperTargetProbe = false;
+  bool tamperTargetWrapPub = false;
   bool tamperManifestDigest = false;
 
   PairingCreated create({
@@ -315,12 +316,15 @@ class _FakePairingClient implements PairingClient {
       copy[0] ^= 1;
       probe = copy;
     }
+    final wrapPub = backend.tamperTargetWrapPub
+        ? [for (final byte in session.wrapPub) byte ^ 1]
+        : session.wrapPub;
     return PairingStatus(
       state: session.state,
       target: TargetDevice(
         deviceId: session.deviceId,
         deviceSignPub: _hex(session.signPub),
-        deviceWrapPub: _hex(session.wrapPub),
+        deviceWrapPub: _hex(wrapPub),
         ephemeralPub: _hex(session.ephemeralPub),
         targetProbe: probe == null ? null : base64Encode(probe),
       ),
@@ -411,12 +415,16 @@ class _SourceFixture {
     required this.identityRepository,
     required this.db,
     required this.identity,
+    required this.sync,
+    required this.clock,
   });
 
   final PairingController controller;
   final SyncIdentity identityRepository;
   final AppDatabase db;
   final IdentityState identity;
+  final SyncController sync;
+  final HlcClock clock;
 }
 
 class _TargetFixture {
@@ -425,6 +433,7 @@ class _TargetFixture {
     required this.identityRepository,
     required this.db,
     required this.sync,
+    required this.clock,
     required this.appStore,
   });
 
@@ -432,6 +441,7 @@ class _TargetFixture {
   final SyncIdentity identityRepository;
   final AppDatabase db;
   final SyncController sync;
+  final HlcClock clock;
   final _TestAppStore appStore;
 }
 
@@ -565,6 +575,8 @@ _source({bool largeSnapshot = false}) async {
       identityRepository: identityRepository,
       db: db,
       identity: identity,
+      sync: sync,
+      clock: clock,
     ),
     backend: backend,
     relay: relay,
@@ -575,6 +587,7 @@ Future<_TargetFixture> _target(
   SyncCrypto crypto,
   _FakeBackend backend, {
   Future<void> Function()? sweepOrphanBlobs,
+  Future<void> Function()? reloadAppStore,
   bool withExistingIdentity = false,
   RelayClientFactory? relayClientFactory,
 }) async {
@@ -641,7 +654,7 @@ Future<_TargetFixture> _target(
     ),
     relayClientFactory: container.read(relayClientFactoryProvider),
     sweepOrphanBlobs: sweepOrphanBlobs,
-    reloadAppStore: appStore.reload,
+    reloadAppStore: reloadAppStore ?? appStore.reload,
   );
 
   return _TargetFixture(
@@ -649,6 +662,7 @@ Future<_TargetFixture> _target(
     identityRepository: identityRepository,
     db: db,
     sync: sync,
+    clock: clock,
     appStore: appStore,
   );
 }
@@ -729,6 +743,32 @@ void main() {
     expect(target.appStore.reloads, greaterThan(0));
   });
 
+  test('a reload failure after apply still completes the join', () async {
+    final source = await _source();
+    final target = await _target(
+      crypto,
+      source.backend,
+      reloadAppStore: () async => throw StateError('reload failed'),
+    );
+    addTearDown(source.fixture.controller.cancel);
+    addTearDown(target.controller.cancel);
+
+    final code = await target.controller.startTarget(
+      serverUrl: source.relay.baseUri.toString(),
+    );
+    await source.fixture.controller.startSource(
+      serverUrl: source.relay.baseUri.toString(),
+      code: code,
+    );
+    await _waitForSas(source.fixture, target);
+    await source.fixture.controller.confirmSas();
+    await target.controller.confirmSas();
+    await _pumpToComplete(source.fixture, target);
+
+    expect(target.controller.state.phase, PairingPhase.complete);
+    expect(await target.identityRepository.load(), isNotNull);
+  });
+
   test('target pauses an existing run before replacing local state', () async {
     final source = await _source();
     final targetRelay = FakeRelayServer(crypto: crypto);
@@ -740,11 +780,7 @@ void main() {
       source.backend,
       withExistingIdentity: true,
       relayClientFactory: (baseUrl, identity, crypto) => _GatedRelayClient(
-        HttpRelayClient(
-          baseUrl: baseUrl,
-          identity: identity,
-          crypto: crypto,
-        ),
+        HttpRelayClient(baseUrl: baseUrl, identity: identity, crypto: crypto),
         gate,
       ),
     );
@@ -919,6 +955,72 @@ void main() {
     );
     expect(source.fixture.controller.state.error, isNotNull);
   });
+
+  test('a substituted target wrap key fails the source', () async {
+    final source = await _source();
+    final target = await _target(crypto, source.backend);
+    addTearDown(source.fixture.controller.cancel);
+    addTearDown(target.controller.cancel);
+    source.backend.tamperTargetWrapPub = true;
+    final code = await target.controller.startTarget(
+      serverUrl: source.relay.baseUri.toString(),
+    );
+    await source.fixture.controller.startSource(
+      serverUrl: source.relay.baseUri.toString(),
+      code: code,
+    );
+    await _waitFor(
+      () => source.fixture.controller.state.phase == PairingPhase.failed,
+      label: 'the source to reject the substituted wrap key',
+    );
+    expect(source.fixture.controller.state.error, isNotNull);
+  });
+
+  test(
+    'the source trusts the joined target so target changes sync back',
+    () async {
+      final source = await _source();
+      final target = await _target(crypto, source.backend);
+      addTearDown(source.fixture.controller.cancel);
+      addTearDown(target.controller.cancel);
+
+      final code = await target.controller.startTarget(
+        serverUrl: source.relay.baseUri.toString(),
+      );
+      await source.fixture.controller.startSource(
+        serverUrl: source.relay.baseUri.toString(),
+        code: code,
+      );
+      await _waitForSas(source.fixture, target);
+      await source.fixture.controller.confirmSas();
+      await target.controller.confirmSas();
+      await _pumpToComplete(source.fixture, target);
+
+      final joined = (await target.identityRepository.load())!;
+      source.relay.registerDevice(
+        joined.deviceId,
+        crypto.signPublicKey(joined.deviceSignSeed),
+      );
+      await source.fixture.sync.setRelayUrl(source.relay.baseUri.toString());
+
+      final chat = await ChatRepository(
+        target.db,
+        target.clock,
+      ).create('Target chat');
+      final item = await ItemRepository(
+        target.db,
+        target.clock,
+      ).add(chatId: chat.id, text: 'Written by the target', tags: ['back']);
+      await target.sync.syncNow();
+      await source.fixture.sync.syncNow();
+
+      final received = await (source.fixture.db.select(
+        source.fixture.db.items,
+      )..where((table) => table.id.equals(item.id))).getSingle();
+      expect(received.itemText, 'Written by the target');
+      expect(received.chatId, chat.id);
+    },
+  );
 
   test(
     'a corrupted snapshot digest fails the target and runs no sweep',

@@ -412,6 +412,8 @@ class SyncIdentity {
             ),
           );
     });
+    // A join supersedes any pending enable marker left by earlier setup.
+    await keyManager.deleteKey(pendingEnableName);
   }
 
   Future<void> _markDirty(String entityType, String entityId) => db
