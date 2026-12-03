@@ -9,6 +9,7 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/name_dialog.dart';
 import 'widgets/chat_tile.dart';
+import 'widgets/sync_status_chip.dart';
 
 RelativeRect _menuPosition(BuildContext context, Offset globalPosition) {
   final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
@@ -140,29 +141,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                   ],
                 ),
                 const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: scheme.primary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        s.localOnly,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                const SyncStatusChip(),
                 const SizedBox(height: 12),
                 TextField(
                   controller: _search,

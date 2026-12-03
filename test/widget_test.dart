@@ -14,6 +14,7 @@ import 'package:favourites/core/settings/settings_repository.dart';
 import 'package:favourites/core/settings/storage_limits.dart';
 import 'package:favourites/core/storage/blob_store.dart';
 import 'package:favourites/core/store/providers.dart';
+import 'package:favourites/core/sync/sync_controller.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:favourites/features/chats/chat_list_panel.dart';
 import 'package:favourites/features/chats/chat_view_panel.dart';
@@ -30,6 +31,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 
 import 'helpers/test_database.dart';
+
+class _FakeSyncController extends SyncController {
+  @override
+  Future<SyncStatus> build() async =>
+      const SyncStatus(kind: SyncStatusKind.localOnly);
+}
 
 class _FakeAttachmentPicker implements AttachmentPicker {
   _FakeAttachmentPicker(this.path);
@@ -113,6 +120,7 @@ void main() {
             linkPreviewService ?? _FakeLinkPreviewService(),
           ),
           urlOpenerProvider.overrideWithValue(urlOpener ?? _FakeUrlOpener()),
+          syncStatusProvider.overrideWith(_FakeSyncController.new),
           ...overrides,
         ],
         child: const FavouritesApp(),
