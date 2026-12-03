@@ -78,8 +78,30 @@ pub fn make_cert(
     issuer_seed: [u8; 32],
     admin: bool,
 ) -> serde_json::Value {
+    make_cert_with_keys(
+        space_id,
+        device_id,
+        issuer_id,
+        issuer_seed,
+        admin,
+        issuer_seed,
+    )
+}
+
+/// Like [`make_cert`], but the device key pair comes from `device_seed`.
+pub fn make_cert_with_keys(
+    space_id: &str,
+    device_id: &str,
+    issuer_id: Option<&str>,
+    issuer_seed: [u8; 32],
+    admin: bool,
+    device_seed: [u8; 32],
+) -> serde_json::Value {
     let key = SigningKey::from_bytes(&issuer_seed);
-    let sign_pub = key.verifying_key().to_bytes().to_vec();
+    let sign_pub = SigningKey::from_bytes(&device_seed)
+        .verifying_key()
+        .to_bytes()
+        .to_vec();
     let cert = DeviceCert {
         space_id: space_id.to_owned(),
         device_id: device_id.to_owned(),
@@ -128,7 +150,10 @@ pub async fn insert_device_with_cert(
     .expect("insert device");
 }
 
-/// Seeds a space (owned by `seed`) and one device with a self-signed root cert.
+/// Seeds a space (owned by `seed`) and a device with a self-signed root cert.
+///
+/// Re-seeding the same device replaces its keys, and the device cursor row is
+/// created once at 0.
 pub async fn seed_device(
     pool: &PgPool,
     space_id: &str,
@@ -147,7 +172,29 @@ pub async fn seed_device(
     .await
     .expect("insert space");
     let cert = make_cert(space_id, device_id, None, *seed, admin);
-    insert_device_with_cert(pool, space_id, device_id, &pubkey(*seed), &cert).await;
+    sqlx::query(
+        "INSERT INTO devices (space_id, device_id, sign_pub, wrap_pub, cert) \
+         VALUES ($1, $2, $3, $4, $5) \
+         ON CONFLICT (space_id, device_id) DO UPDATE SET \
+         sign_pub = EXCLUDED.sign_pub, wrap_pub = EXCLUDED.wrap_pub, cert = EXCLUDED.cert",
+    )
+    .bind(space_id)
+    .bind(device_id)
+    .bind(pubkey(*seed))
+    .bind(pubkey(*seed))
+    .bind(cert)
+    .execute(pool)
+    .await
+    .expect("upsert device");
+    sqlx::query(
+        "INSERT INTO device_cursors (space_id, device_id) VALUES ($1, $2) \
+         ON CONFLICT (space_id, device_id) DO NOTHING",
+    )
+    .bind(space_id)
+    .bind(device_id)
+    .execute(pool)
+    .await
+    .expect("insert device cursor");
 }
 
 /// Seeds a space owned by `seed` with an admin `device-a` holding a root cert.

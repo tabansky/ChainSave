@@ -1,6 +1,7 @@
 //! HTTP error type: every failure renders as `{"error":"code"}`.
 
 use axum::Json;
+use axum::extract::rejection::JsonRejection;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use serde_json::json;
@@ -67,6 +68,15 @@ impl IntoResponse for AppError {
             );
         }
         (self.status, Json(json!({ "error": self.code }))).into_response()
+    }
+}
+
+impl From<JsonRejection> for AppError {
+    fn from(rejection: JsonRejection) -> Self {
+        match rejection {
+            JsonRejection::BytesRejection(_) => Self::payload_too_large(),
+            _ => Self::bad_request(),
+        }
     }
 }
 

@@ -1,6 +1,7 @@
 //! Space creation and public space lookup.
 
 use axum::Json;
+use axum::extract::rejection::JsonRejection;
 use axum::extract::{Path, State};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -23,14 +24,16 @@ pub struct CreateSpace {
 ///
 /// # Errors
 ///
-/// Returns [`AppError::bad_request`] when the owner key or certificate is
-/// malformed or not an owner-signed admin root certificate,
-/// [`AppError::conflict`] when the space or device already exists with
-/// different keys, and [`AppError::internal`] on database failure.
+/// Returns [`AppError::bad_request`] when the JSON body is malformed, has the
+/// wrong content type, or the owner key or certificate is malformed or not an
+/// owner-signed admin root certificate, [`AppError::conflict`] when the space
+/// or device already exists with different keys, and [`AppError::internal`] on
+/// database failure.
 pub async fn create_space(
     State(state): State<AppState>,
-    Json(body): Json<CreateSpace>,
+    payload: Result<Json<CreateSpace>, JsonRejection>,
 ) -> Result<Json<Value>, AppError> {
+    let Json(body) = payload?;
     let owner_sign_pub = hex::decode(&body.owner_sign_pub).map_err(|_| AppError::bad_request())?;
     if owner_sign_pub.len() != 32 {
         return Err(AppError::bad_request());
