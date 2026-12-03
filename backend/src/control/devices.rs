@@ -9,6 +9,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use sqlx::{Postgres, Transaction};
+use uuid::Uuid;
 
 use crate::auth::{AuthDevice, require_admin};
 use crate::certs::{CertError, DeviceCert, cert_payload, verify_cert_chain};
@@ -84,7 +85,15 @@ pub async fn register_device(
         })?;
 
     let mut tx = state.pool.begin().await.map_err(|_| AppError::internal())?;
-    register_device_tx(&mut tx, &space_id, &cert, &envelope, body.snapshot_seq).await?;
+    register_device_tx(
+        &mut tx,
+        &space_id,
+        &cert,
+        &envelope,
+        body.snapshot_seq,
+        None,
+    )
+    .await?;
     tx.commit().await.map_err(|_| AppError::internal())?;
 
     Ok(Json(json!({ "deviceId": cert.device_id })))
@@ -123,6 +132,8 @@ pub async fn list_devices(
 /// Writes the device row, epoch envelope, and cursor for a registration.
 ///
 /// Shared by control-plane registration and pairing authorization.
+/// `provisional_session_id` binds a pairing-registered device to its session so
+/// cleanup cannot remove a device re-registered by a newer session.
 ///
 /// # Errors
 ///
@@ -136,6 +147,7 @@ pub async fn register_device_tx(
     cert: &DeviceCert,
     envelope: &[u8],
     snapshot_seq: i64,
+    provisional_session_id: Option<Uuid>,
 ) -> Result<(), AppError> {
     let epoch: Option<i64> = sqlx::query_scalar("SELECT epoch FROM spaces WHERE space_id = $1")
         .bind(space_id)
@@ -148,10 +160,12 @@ pub async fn register_device_tx(
     cert_json["signature"] = json!(STANDARD.encode(&cert.signature));
 
     let upserted = sqlx::query(
-        "INSERT INTO devices (space_id, device_id, sign_pub, wrap_pub, cert) \
-         VALUES ($1, $2, $3, $4, $5) \
+        "INSERT INTO devices \
+         (space_id, device_id, sign_pub, wrap_pub, cert, provisional_session_id) \
+         VALUES ($1, $2, $3, $4, $5, $6) \
          ON CONFLICT (space_id, device_id) DO UPDATE SET \
-         wrap_pub = EXCLUDED.wrap_pub, cert = EXCLUDED.cert \
+         wrap_pub = EXCLUDED.wrap_pub, cert = EXCLUDED.cert, \
+         provisional_session_id = EXCLUDED.provisional_session_id \
          WHERE devices.sign_pub = EXCLUDED.sign_pub",
     )
     .bind(space_id)
@@ -159,6 +173,7 @@ pub async fn register_device_tx(
     .bind(&cert.sign_pub)
     .bind(&cert.wrap_pub)
     .bind(&cert_json)
+    .bind(provisional_session_id)
     .execute(&mut **tx)
     .await
     .map_err(|err| match err {

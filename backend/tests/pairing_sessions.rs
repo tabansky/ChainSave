@@ -267,6 +267,16 @@ async fn source_cancel_removes_a_registered_provisional_target(pool: sqlx::PgPoo
     )
     .await;
     sqlx::query(
+        "UPDATE devices SET provisional_session_id = $2 \
+         WHERE space_id = $1 AND device_id = $3",
+    )
+    .bind("space-1")
+    .bind(uuid::Uuid::parse_str(&pairing_id).unwrap())
+    .bind(common::TARGET_DEVICE_ID)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
         "INSERT INTO key_envelopes (space_id, epoch, device_id, envelope) VALUES ($1, 0, $2, $3)",
     )
     .bind("space-1")

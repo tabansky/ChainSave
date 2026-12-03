@@ -57,26 +57,34 @@ pub async fn cleanup_once(pool: &PgPool) -> Result<CleanupStats, AppError> {
             && target_cert.is_some()
             && let (Some(space_id), Some(device_id)) = (space_id, target_device_id)
         {
-            stats.removed_devices +=
-                sqlx::query("DELETE FROM devices WHERE space_id = $1 AND device_id = $2")
+            // Bind the row to this session: a newer session may have
+            // re-registered the same device id and must keep its rows.
+            let removed = sqlx::query(
+                "DELETE FROM devices \
+                 WHERE space_id = $1 AND device_id = $2 AND provisional_session_id = $3",
+            )
+            .bind(space_id)
+            .bind(device_id)
+            .bind(pairing_id)
+            .execute(&mut *tx)
+            .await
+            .map_err(|_| AppError::internal())?
+            .rows_affected();
+            stats.removed_devices += removed;
+            if removed == 1 {
+                sqlx::query("DELETE FROM key_envelopes WHERE space_id = $1 AND device_id = $2")
                     .bind(space_id)
                     .bind(device_id)
                     .execute(&mut *tx)
                     .await
-                    .map_err(|_| AppError::internal())?
-                    .rows_affected();
-            sqlx::query("DELETE FROM key_envelopes WHERE space_id = $1 AND device_id = $2")
-                .bind(space_id)
-                .bind(device_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(|_| AppError::internal())?;
-            sqlx::query("DELETE FROM device_cursors WHERE space_id = $1 AND device_id = $2")
-                .bind(space_id)
-                .bind(device_id)
-                .execute(&mut *tx)
-                .await
-                .map_err(|_| AppError::internal())?;
+                    .map_err(|_| AppError::internal())?;
+                sqlx::query("DELETE FROM device_cursors WHERE space_id = $1 AND device_id = $2")
+                    .bind(space_id)
+                    .bind(device_id)
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|_| AppError::internal())?;
+            }
         }
 
         // Snapshot chunks cascade from the session row.

@@ -18,6 +18,7 @@ use crate::state::AppState;
 use super::sessions::{parse_id, session_ttl};
 
 type UploadRow = (String, Option<String>, Option<String>, i64);
+type FinalizeRow = (String, Option<String>, Option<String>, Option<i64>);
 type ManifestRow = (
     String,
     Option<String>,
@@ -151,8 +152,9 @@ pub async fn upload_chunk(
 /// Returns [`AppError::not_found`] when the session is missing or expired,
 /// [`AppError::forbidden`] when the caller is not the session's source,
 /// [`AppError::conflict`] when the session is not `authorized` or `ready`,
-/// [`AppError::bad_request`] when the chunk count, digest, or snapshot
-/// sequence is invalid, and [`AppError::internal`] on database failure.
+/// [`AppError::bad_request`] when the chunk count or digest is invalid or the
+/// snapshot metadata disagrees with the session or space, and
+/// [`AppError::internal`] on database failure.
 pub async fn finalize(
     State(state): State<AppState>,
     Extension(auth): Extension<AuthDevice>,
@@ -163,15 +165,16 @@ pub async fn finalize(
     let Json(body) = payload?;
 
     let mut tx = state.pool.begin().await.map_err(|_| AppError::internal())?;
-    let row: Option<(String, Option<String>, Option<String>)> = sqlx::query_as(
-        "SELECT state, space_id, source_device_id \
+    let row: Option<FinalizeRow> = sqlx::query_as(
+        "SELECT state, space_id, source_device_id, snapshot_seq \
          FROM pairing_sessions WHERE pairing_id = $1 AND expires_at > now() FOR UPDATE",
     )
     .bind(pairing_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| AppError::internal())?;
-    let (state_name, space_id, source_device_id) = row.ok_or_else(AppError::not_found)?;
+    let (state_name, space_id, source_device_id, session_seq) =
+        row.ok_or_else(AppError::not_found)?;
     require_source(space_id.as_deref(), source_device_id.as_deref(), &auth)?;
     if !matches!(state_name.as_str(), "authorized" | "ready") {
         return Err(AppError::conflict());
@@ -196,14 +199,19 @@ pub async fn finalize(
     }
 
     let space_id = space_id.ok_or_else(AppError::not_found)?;
-    let head_seq: Option<i64> =
-        sqlx::query_scalar("SELECT head_seq FROM spaces WHERE space_id = $1")
+    let space: Option<(i64, i64)> =
+        sqlx::query_as("SELECT epoch, head_seq FROM spaces WHERE space_id = $1")
             .bind(&space_id)
             .fetch_optional(&mut *tx)
             .await
             .map_err(|_| AppError::internal())?;
-    let head_seq = head_seq.ok_or_else(AppError::not_found)?;
-    if !(0..=head_seq).contains(&body.snapshot.seq) {
+    let (epoch, head_seq) = space.ok_or_else(AppError::not_found)?;
+    let session_seq = session_seq.ok_or_else(AppError::internal)?;
+    if body.snapshot.seq != session_seq
+        || body.snapshot.epoch != epoch
+        || body.snapshot.schema_version != crate::SYNC_SCHEMA_VERSION
+        || !(0..=head_seq).contains(&body.snapshot.seq)
+    {
         return Err(AppError::bad_request());
     }
     let chunk_count = i32::try_from(stored).map_err(|_| AppError::internal())?;

@@ -59,14 +59,8 @@ type StatusRow = (
     Option<Vec<u8>>,
     DateTime<Utc>,
 );
-type CancelSourceRow = (
-    Option<String>,
-    Option<String>,
-    String,
-    Option<String>,
-    Option<Value>,
-);
-type CancelTargetRow = (Option<String>, String, Option<String>, Option<Value>);
+type CancelSourceRow = (Option<String>, Option<String>, String, Option<String>);
+type CancelTargetRow = (Option<String>, String, Option<String>);
 
 /// `POST /v1/pairing/sessions` body.
 #[derive(Debug, Deserialize)]
@@ -122,28 +116,38 @@ pub async fn create(
     let ephemeral_pub = decode_pub(&body.ephemeral_pub)?;
 
     let pairing_id = Uuid::new_v4();
-    let code = generate_code(pairing_id);
-    let code_hash = hash_code(&code);
     let expires_at = Utc::now() + code_ttl(&state)?;
 
-    sqlx::query(
-        "INSERT INTO pairing_sessions \
-         (pairing_id, code_hash, state, target_device_id, target_sign_pub, \
-          target_wrap_pub, target_ephemeral_pub, target_name, target_platform, expires_at) \
-         VALUES ($1, $2, 'created', $3, $4, $5, $6, $7, $8, $9)",
-    )
-    .bind(pairing_id)
-    .bind(&code_hash)
-    .bind(device_id.to_string())
-    .bind(&sign_pub)
-    .bind(&wrap_pub)
-    .bind(&ephemeral_pub)
-    .bind(&body.device_name)
-    .bind(&body.platform)
-    .bind(expires_at)
-    .execute(&state.pool)
-    .await
-    .map_err(|_| AppError::internal())?;
+    // A code collision is far more likely than a pairing-id collision, so
+    // regenerate it instead of failing the request.
+    let mut attempt = 0;
+    let code = loop {
+        let candidate = generate_code();
+        let result = sqlx::query(
+            "INSERT INTO pairing_sessions \
+             (pairing_id, code_hash, state, target_device_id, target_sign_pub, \
+              target_wrap_pub, target_ephemeral_pub, target_name, target_platform, expires_at) \
+             VALUES ($1, $2, 'created', $3, $4, $5, $6, $7, $8, $9)",
+        )
+        .bind(pairing_id)
+        .bind(hash_code(&candidate))
+        .bind(device_id.to_string())
+        .bind(&sign_pub)
+        .bind(&wrap_pub)
+        .bind(&ephemeral_pub)
+        .bind(&body.device_name)
+        .bind(&body.platform)
+        .bind(expires_at)
+        .execute(&state.pool)
+        .await;
+        match result {
+            Ok(_) => break candidate,
+            Err(sqlx::Error::Database(db)) if db.is_unique_violation() && attempt < 5 => {
+                attempt += 1;
+            }
+            Err(_) => return Err(AppError::internal()),
+        }
+    };
 
     Ok((
         StatusCode::CREATED,
@@ -390,14 +394,14 @@ pub async fn cancel_source(
     let pairing_id = parse_id(&pairing_id)?;
     let mut tx = state.pool.begin().await.map_err(|_| AppError::internal())?;
     let row: Option<CancelSourceRow> = sqlx::query_as(
-        "SELECT space_id, source_device_id, state, target_device_id, target_cert \
+        "SELECT space_id, source_device_id, state, target_device_id \
          FROM pairing_sessions WHERE pairing_id = $1 FOR UPDATE",
     )
     .bind(pairing_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| AppError::internal())?;
-    let (space_id, source_device_id, state_name, target_device_id, target_cert) =
+    let (space_id, source_device_id, state_name, target_device_id) =
         row.ok_or_else(AppError::not_found)?;
     if source_device_id.as_deref() != Some(auth.device_id.as_str())
         || space_id.as_deref() != Some(auth.space_id.as_str())
@@ -411,7 +415,6 @@ pub async fn cancel_source(
         space_id.as_deref(),
         target_device_id.as_deref(),
         &state_name,
-        target_cert.is_some(),
     )
     .await?;
     tx.commit().await.map_err(|_| AppError::internal())?;
@@ -431,15 +434,14 @@ pub async fn cancel_target(
     let pairing_id = parse_id(&pairing_id)?;
     let mut tx = state.pool.begin().await.map_err(|_| AppError::internal())?;
     let row: Option<CancelTargetRow> = sqlx::query_as(
-        "SELECT space_id, state, target_device_id, target_cert \
+        "SELECT space_id, state, target_device_id \
          FROM pairing_sessions WHERE pairing_id = $1 FOR UPDATE",
     )
     .bind(pairing_id)
     .fetch_optional(&mut *tx)
     .await
     .map_err(|_| AppError::internal())?;
-    let (space_id, state_name, target_device_id, target_cert) =
-        row.ok_or_else(AppError::not_found)?;
+    let (space_id, state_name, target_device_id) = row.ok_or_else(AppError::not_found)?;
 
     delete_session(
         &mut tx,
@@ -447,7 +449,6 @@ pub async fn cancel_target(
         space_id.as_deref(),
         target_device_id.as_deref(),
         &state_name,
-        target_cert.is_some(),
     )
     .await?;
     tx.commit().await.map_err(|_| AppError::internal())?;
@@ -525,31 +526,39 @@ async fn delete_session(
     space_id: Option<&str>,
     target_device_id: Option<&str>,
     state_name: &str,
-    registered: bool,
 ) -> Result<(), AppError> {
     // A completed session keeps its metadata (and device) until the TTL sweep.
     if state_name == "complete" {
         return Ok(());
     }
-    if registered && let (Some(space_id), Some(device_id)) = (space_id, target_device_id) {
-        sqlx::query("DELETE FROM devices WHERE space_id = $1 AND device_id = $2")
-            .bind(space_id)
-            .bind(device_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(|_| AppError::internal())?;
-        sqlx::query("DELETE FROM key_envelopes WHERE space_id = $1 AND device_id = $2")
-            .bind(space_id)
-            .bind(device_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(|_| AppError::internal())?;
-        sqlx::query("DELETE FROM device_cursors WHERE space_id = $1 AND device_id = $2")
-            .bind(space_id)
-            .bind(device_id)
-            .execute(&mut **tx)
-            .await
-            .map_err(|_| AppError::internal())?;
+    if let (Some(space_id), Some(device_id)) = (space_id, target_device_id) {
+        // Only remove a device this session registered; a newer session may
+        // have re-registered the same device id.
+        let removed = sqlx::query(
+            "DELETE FROM devices \
+             WHERE space_id = $1 AND device_id = $2 AND provisional_session_id = $3",
+        )
+        .bind(space_id)
+        .bind(device_id)
+        .bind(pairing_id)
+        .execute(&mut **tx)
+        .await
+        .map_err(|_| AppError::internal())?
+        .rows_affected();
+        if removed == 1 {
+            sqlx::query("DELETE FROM key_envelopes WHERE space_id = $1 AND device_id = $2")
+                .bind(space_id)
+                .bind(device_id)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| AppError::internal())?;
+            sqlx::query("DELETE FROM device_cursors WHERE space_id = $1 AND device_id = $2")
+                .bind(space_id)
+                .bind(device_id)
+                .execute(&mut **tx)
+                .await
+                .map_err(|_| AppError::internal())?;
+        }
     }
 
     sqlx::query("DELETE FROM pairing_sessions WHERE pairing_id = $1")
@@ -574,8 +583,9 @@ pub fn hash_code(code: &str) -> Vec<u8> {
     Sha256::digest(code.as_bytes()).to_vec()
 }
 
-fn generate_code(pairing_id: Uuid) -> String {
-    pairing_id
+fn generate_code() -> String {
+    let random = Uuid::new_v4();
+    random
         .as_bytes()
         .iter()
         .take(10)
@@ -610,4 +620,24 @@ pub(super) fn session_ttl(state: &AppState) -> Result<TimeDelta, AppError> {
 fn rate_window(state: &AppState) -> std::time::Duration {
     let seconds = u64::try_from(state.config.pairing_rate_window_seconds).unwrap_or(0);
     std::time::Duration::from_secs(seconds)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_codes_are_independent_and_well_formed() {
+        let codes: Vec<String> = (0..64).map(|_| generate_code()).collect();
+        assert!(codes.iter().all(|code| code.len() == 10));
+        assert!(
+            codes
+                .iter()
+                .all(|code| code.bytes().all(|byte| CODE_ALPHABET.contains(&byte)))
+        );
+        assert!(
+            codes.iter().collect::<std::collections::HashSet<_>>().len() > 1,
+            "codes must come from randomness, not a fixed value"
+        );
+    }
 }

@@ -13,6 +13,8 @@ pub mod relay;
 pub mod state;
 
 use axum::Router;
+use axum::extract::MatchedPath;
+use axum::http::Request;
 use axum::routing::get;
 use tower_http::trace::TraceLayer;
 
@@ -31,7 +33,16 @@ pub fn app(state: AppState) -> Router {
         .merge(pairing::authenticated_router(state.clone()))
         .merge(pairing::snapshot_router(state.clone()))
         .merge(relay::router(state.clone()))
-        .layer(TraceLayer::new_for_http())
+        // Log the route pattern, never the raw URI: pairing ids are bearers.
+        .layer(
+            TraceLayer::new_for_http().make_span_with(|request: &Request<_>| {
+                let path = request
+                    .extensions()
+                    .get::<MatchedPath>()
+                    .map_or("<unmatched>", MatchedPath::as_str);
+                tracing::info_span!("request", method = %request.method(), path = path)
+            }),
+        )
         .with_state(state)
 }
 

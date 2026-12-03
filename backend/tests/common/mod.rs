@@ -653,7 +653,7 @@ pub async fn assert_snapshot_guards(pool: &PgPool) {
     use axum::http::StatusCode;
     use tower::ServiceExt;
 
-    let fixture = paired_session_until_authorized(pool, 0).await;
+    let fixture = paired_session_until_authorized(pool, 10).await;
     let app = test_app_with_state(fixture.state.clone());
     let base = format!("/v1/pairing/sessions/{}/snapshot", fixture.pairing_id);
     let chunk = |index: usize| format!("{base}/chunks/{index}");
@@ -786,20 +786,25 @@ pub async fn assert_snapshot_guards(pool: &PgPool) {
         .await
         .expect("restore snapshot bytes");
 
-    let finalize = |chunk_count: i64, digest: &str, seq: i64| {
+    let finalize = |chunk_count: i64, digest: &str, seq: i64, epoch: i64, schema_version: i64| {
         serde_json::json!({
             "chunkCount": chunk_count,
             "plaintextDigest": digest,
-            "snapshot": {"seq": seq, "epoch": 0, "schemaVersion": 1, "stateHash": "bb"}
+            "snapshot": {
+                "seq": seq, "epoch": epoch, "schemaVersion": schema_version, "stateHash": "bb"
+            }
         })
     };
     let digest = "aa".repeat(32);
     for (body, label) in [
-        (finalize(0, &digest, 10), "no chunks"),
-        (finalize(2, &digest, 10), "chunk count mismatch"),
-        (finalize(1, "aa", 10), "short digest"),
-        (finalize(1, &"zz".repeat(32), 10), "non-hex digest"),
-        (finalize(1, &digest, 11), "snapshot past head"),
+        (finalize(0, &digest, 10, 0, 1), "no chunks"),
+        (finalize(2, &digest, 10, 0, 1), "chunk count mismatch"),
+        (finalize(1, "aa", 10, 0, 1), "short digest"),
+        (finalize(1, &"zz".repeat(32), 10, 0, 1), "non-hex digest"),
+        (finalize(1, &digest, 11, 0, 1), "snapshot past head"),
+        (finalize(1, &digest, 9, 0, 1), "seq differs from session"),
+        (finalize(1, &digest, 10, 1, 1), "epoch mismatch"),
+        (finalize(1, &digest, 10, 0, 2), "schema version mismatch"),
     ] {
         let request = signed_json_request(
             &fixture.state,
@@ -820,7 +825,7 @@ pub async fn assert_snapshot_guards(pool: &PgPool) {
         &fixture.state,
         "POST",
         &format!("{base}/finalize"),
-        &finalize(1, &digest, 10),
+        &finalize(1, &digest, 10, 0, 1),
         "device-a",
         fixture.source_seed,
     );

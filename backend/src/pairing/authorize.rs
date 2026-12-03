@@ -119,7 +119,15 @@ pub async fn authorize(
     let head_seq = head_seq.ok_or_else(AppError::not_found)?;
     check_snapshot(head_seq, body.snapshot_seq)?;
 
-    register_device_tx(&mut tx, space_id, &cert, &envelope, body.snapshot_seq).await?;
+    register_device_tx(
+        &mut tx,
+        space_id,
+        &cert,
+        &envelope,
+        body.snapshot_seq,
+        Some(pairing_id),
+    )
+    .await?;
 
     let expires_at = Utc::now() + session_ttl(&state)?;
     sqlx::query(

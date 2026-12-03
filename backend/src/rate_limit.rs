@@ -49,6 +49,7 @@ impl RateLimiter {
     pub fn record(&self, key: &str, limit: u32, window: Duration) -> bool {
         let mut windows = self.lock();
         let now = Instant::now();
+        prune(&mut windows, now, window);
         let entry = windows.entry(key.to_owned()).or_insert(Window {
             start: now,
             count: 0,
@@ -68,13 +69,7 @@ impl RateLimiter {
     pub fn is_limited(&self, key: &str, limit: u32, window: Duration) -> bool {
         let now = Instant::now();
         let mut windows = self.lock();
-        let expired = windows
-            .get(key)
-            .is_some_and(|entry| now.saturating_duration_since(entry.start) >= window);
-        if expired {
-            windows.remove(key);
-            return false;
-        }
+        prune(&mut windows, now, window);
         windows.get(key).is_some_and(|entry| entry.count >= limit)
     }
 
@@ -86,6 +81,11 @@ impl RateLimiter {
     fn lock(&self) -> MutexGuard<'_, HashMap<String, Window>> {
         self.windows.lock().unwrap_or_else(PoisonError::into_inner)
     }
+}
+
+/// Drops every window that ended at least `window` ago.
+fn prune(windows: &mut HashMap<String, Window>, now: Instant, window: Duration) {
+    windows.retain(|_, entry| now.saturating_duration_since(entry.start) < window);
 }
 
 #[cfg(test)]
@@ -102,6 +102,21 @@ mod tests {
 
         limiter.reset("key");
         assert!(limiter.check("key").is_ok());
+    }
+
+    #[test]
+    fn expired_windows_are_pruned_from_the_map() {
+        let window = Duration::from_millis(10);
+        let limiter = RateLimiter::new(1, window);
+
+        assert!(limiter.check("stale-a").is_ok());
+        assert!(limiter.check("stale-b").is_ok());
+        std::thread::sleep(Duration::from_millis(20));
+
+        assert!(limiter.check("fresh").is_ok());
+        let windows = limiter.lock();
+        assert_eq!(windows.len(), 1);
+        assert!(windows.contains_key("fresh"));
     }
 
     #[test]

@@ -80,6 +80,172 @@ async fn explicit_cancel_after_authorize_removes_device(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn cleanup_spares_device_reregistered_by_a_newer_session(pool: sqlx::PgPool) {
+    // Session A authorizes the target but is never completed.
+    let fixture = common::paired_session_until_authorized(&pool, 7).await;
+    let app = common::test_app_with_state(fixture.state.clone());
+
+    // Session B re-registers the same device id and completes.
+    let created = common::create_pairing(
+        &app,
+        common::TARGET_DEVICE_ID,
+        [4u8; 32],
+        [4u8; 32],
+        [6u8; 32],
+    )
+    .await;
+    let pairing_b = created["pairingId"].as_str().unwrap().to_string();
+    let join = serde_json::json!({
+        "code": created["code"],
+        "ephemeralPub": common::hex(&[9u8; 32]),
+    });
+    let request = common::signed_json_request(
+        &fixture.state,
+        "POST",
+        "/v1/pairing/sessions/join",
+        &join,
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+
+    let probe = serde_json::json!({"probe": common::b64(&[2u8; 64])});
+    let request = common::signed_json_request(
+        &fixture.state,
+        "PUT",
+        &format!("/v1/pairing/sessions/{pairing_b}/probe/source"),
+        &probe,
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+    let request = common::json_request(
+        "PUT",
+        &format!("/v1/pairing/sessions/{pairing_b}/probe/target"),
+        &probe,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+
+    let body = serde_json::json!({
+        "cert": fixture.target_cert.clone(),
+        "envelope": common::b64(&[1u8; 32]),
+        "snapshotSeq": 7,
+    });
+    let request = common::signed_json_request(
+        &fixture.state,
+        "POST",
+        &format!("/v1/pairing/sessions/{pairing_b}/authorize"),
+        &body,
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+
+    let base = format!("/v1/pairing/sessions/{pairing_b}/snapshot");
+    let request = common::signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &format!("{base}/chunks/0"),
+        &[1u8; 8],
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+    let finalize = serde_json::json!({
+        "chunkCount": 1,
+        "plaintextDigest": "aa".repeat(32),
+        "snapshot": {"seq": 7, "epoch": 0, "schemaVersion": 1, "stateHash": "bb"}
+    });
+    let request = common::signed_json_request(
+        &fixture.state,
+        "POST",
+        &format!("{base}/finalize"),
+        &finalize,
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK
+    );
+    let request = common::signed_request(
+        &fixture.state,
+        "POST",
+        &format!("{base}/complete"),
+        b"",
+        common::TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.oneshot(request).await.unwrap().status(),
+        StatusCode::NO_CONTENT
+    );
+
+    // A expires; its sweep must not touch the device B now owns.
+    sqlx::query(
+        "UPDATE pairing_sessions SET expires_at = now() - interval '1 minute' \
+         WHERE pairing_id = $1",
+    )
+    .bind(uuid::Uuid::parse_str(&fixture.pairing_id).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let stats = backend::cleanup::cleanup_once(&pool).await.unwrap();
+    assert_eq!(stats.expired_sessions, 1);
+    assert_eq!(stats.removed_devices, 0);
+
+    let owner: String =
+        sqlx::query_scalar("SELECT provisional_session_id::text FROM devices WHERE device_id = $1")
+            .bind(common::TARGET_DEVICE_ID)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(owner, pairing_b);
+    let envelopes: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM key_envelopes WHERE device_id = $1")
+            .bind(common::TARGET_DEVICE_ID)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let cursors: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM device_cursors WHERE device_id = $1")
+            .bind(common::TARGET_DEVICE_ID)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((envelopes, cursors), (1, 1));
+
+    let session_a: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM pairing_sessions WHERE pairing_id = $1")
+            .bind(uuid::Uuid::parse_str(&fixture.pairing_id).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let session_b: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM pairing_sessions WHERE pairing_id = $1")
+            .bind(uuid::Uuid::parse_str(&pairing_b).unwrap())
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((session_a, session_b), (0, 1));
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn authorize_rejects_a_snapshot_past_the_space_head(pool: sqlx::PgPool) {
     let fixture = common::paired_session_until_probes(&pool).await;
     let body = serde_json::json!({
