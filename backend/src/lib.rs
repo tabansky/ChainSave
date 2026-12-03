@@ -1,5 +1,6 @@
 //! Backend service library: config, state, errors, and the Axum router.
 
+pub mod auth;
 pub mod canonical;
 pub mod certs;
 pub mod config;

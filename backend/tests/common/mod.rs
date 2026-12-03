@@ -5,6 +5,8 @@
 use std::sync::Arc;
 
 use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Request, Uri};
 use backend::canonical::canonical_json;
 use backend::certs::{DeviceCert, cert_payload};
 use backend::config::Config;
@@ -13,7 +15,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::{Signer, SigningKey};
 use serde_json::json;
+use sha2::{Digest, Sha256};
 use sqlx::PgPool;
+use uuid::Uuid;
 
 pub fn test_state(pool: PgPool) -> AppState {
     AppState {
@@ -97,4 +101,84 @@ pub async fn insert_device_with_cert(
     .execute(pool)
     .await
     .expect("insert device");
+}
+
+/// Seeds a space (owned by `seed`) and one device with a self-signed root cert.
+pub async fn seed_device(
+    pool: &PgPool,
+    space_id: &str,
+    device_id: &str,
+    seed: &[u8; 32],
+    admin: bool,
+) {
+    sqlx::query(
+        "INSERT INTO spaces (space_id, owner_sign_pub, quota_bytes) VALUES ($1, $2, $3) \
+         ON CONFLICT (space_id) DO NOTHING",
+    )
+    .bind(space_id)
+    .bind(pubkey(*seed))
+    .bind(Config::default().space_quota_bytes)
+    .execute(pool)
+    .await
+    .expect("insert space");
+    let cert = make_cert(space_id, device_id, None, *seed, admin);
+    insert_device_with_cert(pool, space_id, device_id, &pubkey(*seed), &cert).await;
+}
+
+pub fn now_ms() -> i64 {
+    chrono::Utc::now().timestamp_millis()
+}
+
+/// Builds the `X-PSM-*` headers for a request signed by `seed`.
+pub fn auth_headers(
+    _state: &AppState,
+    device_id: &str,
+    seed: &[u8; 32],
+    method: &str,
+    uri: &Uri,
+    body: &[u8],
+    timestamp_ms: i64,
+) -> HeaderMap {
+    let timestamp = timestamp_ms.to_string();
+    let nonce = Uuid::new_v4().simple().to_string();
+    let path_and_query = uri.path_and_query().map_or("/", |pq| pq.as_str());
+    let hash = hex::encode(Sha256::digest(body));
+    let message = format!("{method}\n{path_and_query}\n{hash}\n{timestamp}\n{nonce}");
+    let signature = SigningKey::from_bytes(seed).sign(message.as_bytes());
+
+    let mut headers = HeaderMap::new();
+    headers.insert("x-psm-device", device_id.parse().expect("valid device id"));
+    headers.insert(
+        "x-psm-timestamp",
+        timestamp.parse().expect("valid timestamp"),
+    );
+    headers.insert("x-psm-nonce", nonce.parse().expect("valid nonce"));
+    headers.insert(
+        "x-psm-signature",
+        STANDARD
+            .encode(signature.to_bytes())
+            .parse()
+            .expect("valid signature"),
+    );
+    headers
+}
+
+/// Builds a signed request ready for `Router::oneshot`.
+pub fn signed_request(
+    state: &AppState,
+    method: &str,
+    uri: &str,
+    body: &[u8],
+    device_id: &str,
+    seed: [u8; 32],
+) -> Request<Body> {
+    let uri: Uri = uri.parse().expect("valid uri");
+    let headers = auth_headers(state, device_id, &seed, method, &uri, body, now_ms());
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .body(Body::from(body.to_vec()))
+        .expect("valid request");
+    *request.headers_mut() = headers;
+    request
 }
