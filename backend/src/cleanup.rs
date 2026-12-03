@@ -16,7 +16,13 @@ pub struct CleanupStats {
     pub removed_nonces: u64,
 }
 
-type ExpiredSession = (Uuid, String, Option<String>, Option<String>);
+type ExpiredSession = (
+    Uuid,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<serde_json::Value>,
+);
 
 /// Deletes expired nonces, sessions, and provisional target devices.
 ///
@@ -37,15 +43,18 @@ pub async fn cleanup_once(pool: &PgPool) -> Result<CleanupStats, AppError> {
         .rows_affected();
 
     let sessions: Vec<ExpiredSession> = sqlx::query_as(
-        "SELECT pairing_id, state, space_id, target_device_id FROM pairing_sessions \
-         WHERE expires_at <= now() FOR UPDATE SKIP LOCKED",
+        "SELECT pairing_id, state, space_id, target_device_id, target_cert \
+         FROM pairing_sessions WHERE expires_at <= now() FOR UPDATE SKIP LOCKED",
     )
     .fetch_all(&mut *tx)
     .await
     .map_err(|_| AppError::internal())?;
 
-    for (pairing_id, state_name, space_id, target_device_id) in &sessions {
+    for (pairing_id, state_name, space_id, target_device_id, target_cert) in &sessions {
+        // Only an authorized session owns a provisional device; `target_device_id`
+        // alone can name a device that was already registered by someone else.
         if state_name != "complete"
+            && target_cert.is_some()
             && let (Some(space_id), Some(device_id)) = (space_id, target_device_id)
         {
             stats.removed_devices +=
