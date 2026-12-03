@@ -434,9 +434,7 @@ Future<ApplyResult> _applyChangeSet(
         ),
       ) as Map<String, Object?>;
       if (decoded['type'] != entry.type) {
-        throw ChangeSetCorrupted(
-          'Entity type does not match manifest delta',
-        );
+        throw ChangeSetCorrupted('Entity type does not match manifest delta');
       }
       final payload = decoded['payload'] as Map<String, Object?>;
       if (payload['id'] != entry.id) {
@@ -523,7 +521,7 @@ Future<ApplyResult> _applyChangeSet(
   // Rebuild only when something changed so a repeat apply writes nothing.
   if (changed) {
     for (final itemId in ftsItems) {
-      await _rebuildItemFts(db, itemId);
+      await rebuildItemFts(db, itemId);
     }
   }
 
@@ -1069,7 +1067,7 @@ Future<({bool changed, List<String> itemIds})> _cascadeChatTombstone(
 
 /// Rebuilds the item's denormalized search text from live tags and
 /// attachments. A tombstoned or missing item loses its FTS row.
-Future<void> _rebuildItemFts(AppDatabase db, String itemId) async {
+Future<void> rebuildItemFts(AppDatabase db, String itemId) async {
   final item = await _one(
     db.select(db.items)..where((t) => t.id.equals(itemId)),
   );

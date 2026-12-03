@@ -93,6 +93,23 @@ Future<SyncManifest> buildSyncManifestInTransaction(
   required List<int> spaceHashKey,
   int epoch = 0,
   int schemaVersion = syncSchemaVersion,
+}) async => (await buildSyncStateInTransaction(
+  db,
+  spaceId: spaceId,
+  spaceHashKey: spaceHashKey,
+  epoch: epoch,
+  schemaVersion: schemaVersion,
+)).manifest;
+
+/// Builds the manifest plus the full entity payloads it hashes. Snapshot
+/// export needs both from one consistent view of the database.
+Future<({SyncManifest manifest, List<SyncEntity> entities})>
+buildSyncStateInTransaction(
+  AppDatabase db, {
+  required String spaceId,
+  required List<int> spaceHashKey,
+  int epoch = 0,
+  int schemaVersion = syncSchemaVersion,
 }) async {
   final chats = await db.select(db.chats).get();
   final items = await db.select(db.items).get();
@@ -107,25 +124,18 @@ Future<SyncManifest> buildSyncManifestInTransaction(
   final blobsById = {for (final row in blobMeta) row.id: row};
 
   final entities =
-      <ManifestEntity>[
-        for (final row in chats) _entry(chatSyncEntity(row), spaceHashKey),
+      <SyncEntity>[
+        for (final row in chats) chatSyncEntity(row),
         for (final row in items)
-          _entry(
-            itemSyncEntity(row, tags: tagsByItem[row.id] ?? const []),
-            spaceHashKey,
-          ),
+          itemSyncEntity(row, tags: tagsByItem[row.id] ?? const []),
         for (final row in attachments)
-          _entry(
-            attachmentSyncEntity(
-              row,
-              blob:
-                  blobsById[row.blobId] ??
-                  (throw StateError(
-                    'Attachment ${row.id} has no blob metadata for '
-                    '${row.blobId}',
-                  )),
-            ),
-            spaceHashKey,
+          attachmentSyncEntity(
+            row,
+            blob:
+                blobsById[row.blobId] ??
+                (throw StateError(
+                  'Attachment ${row.id} has no blob metadata for ${row.blobId}',
+                )),
           ),
       ]..sort((a, b) {
         final byType = a.type.compareTo(b.type);
@@ -145,12 +155,15 @@ Future<SyncManifest> buildSyncManifestInTransaction(
         ManifestBlob(id: row.id, hash: row.sha256, size: row.sizeBytes),
   ]..sort((a, b) => a.id.compareTo(b.id));
 
-  return SyncManifest(
-    spaceId: spaceId,
-    epoch: epoch,
-    schemaVersion: schemaVersion,
+  return (
+    manifest: SyncManifest(
+      spaceId: spaceId,
+      epoch: epoch,
+      schemaVersion: schemaVersion,
+      entities: [for (final entity in entities) _entry(entity, spaceHashKey)],
+      blobs: manifestBlobs,
+    ),
     entities: entities,
-    blobs: manifestBlobs,
   );
 }
 
