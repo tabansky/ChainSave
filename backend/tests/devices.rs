@@ -243,3 +243,56 @@ async fn roster_omits_revoked_devices(pool: sqlx::PgPool) {
     assert_eq!(devices[0]["deviceId"], "device-a");
     assert_eq!(devices[0]["cert"]["spaceId"], "space-1");
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn admin_of_another_space_cannot_reach_the_roster(pool: sqlx::PgPool) {
+    let owner_seed = [7u8; 32];
+    let other_seed = [9u8; 32];
+    let state = common::test_state(pool.clone());
+    common::seed_space(&pool, "space-1", owner_seed).await;
+    common::seed_device(&pool, "space-2", "device-z", &other_seed, true).await;
+
+    let get = common::signed_request(
+        &state,
+        "GET",
+        "/v1/spaces/space-2/devices",
+        b"",
+        "device-a",
+        owner_seed,
+    );
+    let response = common::test_app_with_state(state.clone())
+        .oneshot(get)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    // A cert that would otherwise register successfully if the path space were
+    // not checked against the caller's space.
+    let cert = common::make_cert("space-2", "device-a", None, other_seed, true);
+    let body = json!({
+        "cert": cert,
+        "envelope": STANDARD.encode([1u8; 32]),
+        "snapshotSeq": 0,
+    });
+    let post = common::signed_json_request(
+        &state,
+        "POST",
+        "/v1/spaces/space-2/devices",
+        &body,
+        "device-a",
+        owner_seed,
+    );
+    let response = common::test_app_with_state(state)
+        .oneshot(post)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let written: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM devices WHERE space_id = 'space-2' AND device_id = 'device-a'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(written, 0);
+}

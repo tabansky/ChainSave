@@ -130,3 +130,47 @@ async fn missing_recovery_bundle_is_not_found(pool: sqlx::PgPool) {
         .unwrap();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
 }
+
+#[sqlx::test(migrations = "./migrations")]
+async fn admin_of_another_space_cannot_reach_the_recovery_bundle(pool: sqlx::PgPool) {
+    let owner_seed = [7u8; 32];
+    let other_seed = [9u8; 32];
+    let state = common::test_state(pool.clone());
+    common::seed_space(&pool, "space-1", owner_seed).await;
+    common::seed_device(&pool, "space-2", "device-z", &other_seed, true).await;
+
+    let put = common::signed_json_request(
+        &state,
+        "PUT",
+        "/v1/spaces/space-2/recovery-bundle",
+        &json!({ "ciphertext": STANDARD.encode([1u8; 4]), "version": 1 }),
+        "device-a",
+        owner_seed,
+    );
+    let response = common::test_app_with_state(state.clone())
+        .oneshot(put)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let get = common::signed_request(
+        &state,
+        "GET",
+        "/v1/spaces/space-2/recovery-bundle",
+        b"",
+        "device-a",
+        owner_seed,
+    );
+    let response = common::test_app_with_state(state)
+        .oneshot(get)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+    let written: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM recovery_bundles WHERE space_id = 'space-2'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(written, 0);
+}
