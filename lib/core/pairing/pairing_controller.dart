@@ -68,6 +68,7 @@ class PairingController {
   Completer<void>? _confirm;
   bool _sasConfirmed = false;
   bool _cancelled = false;
+  bool _disposed = false;
   Future<void>? _flow;
 
   IdentityState? _sourceIdentity;
@@ -198,6 +199,14 @@ class PairingController {
       await _flow;
     } catch (_) {}
     _emit(phase: PairingPhase.idle);
+  }
+
+  /// Cancels any running flow and closes [states]; safe to call repeatedly.
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    await cancel();
+    await _states.close();
   }
 
   Future<void> _sourceFlow() async {
@@ -535,10 +544,13 @@ class PairingController {
     }
   }
 
-  void _fail() => _emit(
-    phase: PairingPhase.failed,
-    error: 'Pairing failed. Check the code and try again.',
-  );
+  void _fail() {
+    if (_disposed) return;
+    _emit(
+      phase: PairingPhase.failed,
+      error: 'Pairing failed. Check the code and try again.',
+    );
+  }
 
   void _emit({
     required PairingPhase phase,
@@ -548,6 +560,7 @@ class PairingController {
     int? total,
     String? error,
   }) {
+    if (_disposed || _states.isClosed) return;
     _state = PairingState(
       role: role,
       phase: phase,

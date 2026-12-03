@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/drift.dart';
@@ -131,7 +132,7 @@ final pairingControllerProvider = FutureProvider.autoDispose
       final keyManager = ref.watch(keyManagerProvider);
       final crypto = await ref.watch(syncCryptoProvider.future);
       final clock = await ref.watch(hlcClockProvider.future);
-      return PairingController(
+      final controller = PairingController(
         role: role,
         db: db,
         keyManager: keyManager,
@@ -153,6 +154,8 @@ final pairingControllerProvider = FutureProvider.autoDispose
         sweepOrphanBlobs: () =>
             ref.read(appStoreProvider.notifier).gcBlobs(sweepOrphanFiles: true),
       );
+      ref.onDispose(() => unawaited(controller.dispose()));
+      return controller;
     });
 
 final syncStatusProvider = AsyncNotifierProvider<SyncController, SyncStatus>(

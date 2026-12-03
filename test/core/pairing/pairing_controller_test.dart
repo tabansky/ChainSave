@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:chainsave/core/crypto/key_manager.dart';
@@ -410,7 +412,7 @@ Future<PairingController> _controller({
 );
 
 Future<({_SourceFixture fixture, _FakeBackend backend, FakeRelayServer relay})>
-_source() async {
+_source({bool largeSnapshot = false}) async {
   final crypto = SyncCrypto(await SodiumInit.init());
   final db = await createTestDatabase();
   final keyManager = KeyManager(store: MemorySecretStore());
@@ -464,10 +466,17 @@ _source() async {
 
   final clock = await container.read(hlcClockProvider.future);
   final chat = await ChatRepository(db, clock).create('Dev');
-  await ItemRepository(
-    db,
-    clock,
-  ).add(chatId: chat.id, text: 'Paired item', tags: ['pairing']);
+  final items = ItemRepository(db, clock);
+  if (largeSnapshot) {
+    final random = Random(42);
+    final text = StringBuffer();
+    for (var index = 0; index < 3 * 1024 * 1024; index++) {
+      text.writeCharCode(33 + random.nextInt(94));
+    }
+    await items.add(chatId: chat.id, text: text.toString(), tags: ['large']);
+  } else {
+    await items.add(chatId: chat.id, text: 'Paired item', tags: ['pairing']);
+  }
 
   final backend = _FakeBackend()
     ..space = SpaceInfo(
@@ -651,6 +660,61 @@ void main() {
 
     final chats = await target.db.select(target.db.chats).get();
     expect(chats.map((chat) => chat.name), contains('Dev'));
+  });
+
+  test('a multi-chunk snapshot imports with matching progress', () async {
+    final source = await _source(largeSnapshot: true);
+    final target = await _target(crypto, source.backend);
+    addTearDown(source.fixture.controller.cancel);
+    addTearDown(target.controller.cancel);
+
+    final code = await target.controller.startTarget(
+      serverUrl: source.relay.baseUri.toString(),
+    );
+    await source.fixture.controller.startSource(
+      serverUrl: source.relay.baseUri.toString(),
+      code: code,
+    );
+    await _waitForSas(source.fixture, target);
+    await source.fixture.controller.confirmSas();
+    await target.controller.confirmSas();
+    await _pumpToComplete(source.fixture, target);
+
+    expect(source.fixture.controller.state.total, greaterThan(1));
+    expect(
+      source.fixture.controller.state.sent,
+      source.fixture.controller.state.total,
+    );
+    expect(
+      target.controller.state.total,
+      source.fixture.controller.state.total,
+    );
+    expect(target.controller.state.sent, target.controller.state.total);
+
+    final items = await target.db.select(target.db.items).get();
+    expect(
+      items.any((item) => item.itemText?.length == 3 * 1024 * 1024),
+      isTrue,
+    );
+  });
+
+  test('dispose cancels a waiting flow and closes the stream', () async {
+    final source = await _source();
+    final target = await _target(crypto, source.backend);
+    final closed = Completer<void>();
+    final subscription = target.controller.states.listen(
+      (_) {},
+      onDone: closed.complete,
+    );
+    addTearDown(subscription.cancel);
+    await target.controller.startTarget(
+      serverUrl: source.relay.baseUri.toString(),
+    );
+
+    await target.controller.dispose();
+    await target.controller.dispose();
+    await closed.future.timeout(const Duration(seconds: 2));
+    expect(target.controller.state.phase, isNot(PairingPhase.failed));
   });
 
   test('states is a broadcast stream', () async {
