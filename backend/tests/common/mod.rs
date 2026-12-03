@@ -282,13 +282,15 @@ pub fn signed_request(
     request
 }
 
-/// Builds a client-shaped change-set body.
+/// Builds a client-shaped change-set body bound to `epoch` and `schema_version`.
 pub fn change_body(
     space_id: &str,
     sender: &str,
     change_id: &str,
     state_hash: &str,
     seq: i64,
+    epoch: i64,
+    schema_version: i64,
 ) -> serde_json::Value {
     json!({
         "spaceId": space_id,
@@ -301,8 +303,8 @@ pub fn change_body(
         "manifestDelta": "",
         "blobs": [],
         "signature": "",
-        "schemaVersion": 1,
-        "epoch": 0,
+        "schemaVersion": schema_version,
+        "epoch": epoch,
     })
 }
 
@@ -314,7 +316,15 @@ pub async fn push_change(
     change_id: &str,
     seq: i64,
 ) {
-    let payload = change_body(space_id, device_id, change_id, &format!("hash-{seq}"), seq);
+    let payload = change_body(
+        space_id,
+        device_id,
+        change_id,
+        &format!("hash-{seq}"),
+        seq,
+        0,
+        1,
+    );
     let size = serde_json::to_vec(&payload)
         .expect("change serializes")
         .len() as i32;
