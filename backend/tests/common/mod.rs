@@ -20,8 +20,7 @@ use sha2::{Digest, Sha256};
 use sqlx::PgPool;
 use uuid::Uuid;
 
-pub fn test_state(pool: PgPool) -> AppState {
-    let config = Config::default();
+pub fn test_state_with_config(pool: PgPool, config: Config) -> AppState {
     let rate_limiter = RateLimiter::new(
         config.pairing_create_limit,
         std::time::Duration::from_secs(
@@ -33,6 +32,21 @@ pub fn test_state(pool: PgPool) -> AppState {
         config: Arc::new(config),
         rate_limiter,
     }
+}
+
+pub fn test_state(pool: PgPool) -> AppState {
+    test_state_with_config(pool, Config::default())
+}
+
+/// Builds state whose failed-join limiter trips after `limit` unknown codes.
+pub fn test_state_with_join_limit(pool: PgPool, limit: u32) -> AppState {
+    test_state_with_config(
+        pool,
+        Config {
+            pairing_join_failed_limit: limit,
+            ..Config::default()
+        },
+    )
 }
 
 pub fn test_app_with_state(state: AppState) -> Router {
