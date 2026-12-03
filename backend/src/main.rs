@@ -3,6 +3,7 @@ use std::sync::Arc;
 use anyhow::Context;
 use backend::app;
 use backend::config::Config;
+use backend::rate_limit::RateLimiter;
 use backend::state::AppState;
 use sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
@@ -37,6 +38,7 @@ async fn main() -> anyhow::Result<()> {
     let state = AppState {
         pool,
         config: Arc::new(config),
+        rate_limiter: RateLimiter::new(),
     };
     axum::serve(listener, app(state)).await.context("serve")
 }

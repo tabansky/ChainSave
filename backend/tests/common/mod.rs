@@ -10,6 +10,7 @@ use axum::http::{HeaderMap, Request, Uri};
 use backend::canonical::canonical_json;
 use backend::certs::{DeviceCert, cert_payload};
 use backend::config::Config;
+use backend::rate_limit::RateLimiter;
 use backend::state::AppState;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -23,6 +24,7 @@ pub fn test_state(pool: PgPool) -> AppState {
     AppState {
         pool,
         config: Arc::new(Config::default()),
+        rate_limiter: RateLimiter::new(),
     }
 }
 
@@ -43,6 +45,10 @@ pub fn pubkey(seed: [u8; 32]) -> Vec<u8> {
 
 pub fn b64(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
+}
+
+pub fn hex(bytes: &[u8]) -> String {
+    hex::encode(bytes)
 }
 
 /// Builds an unsigned JSON request ready for `Router::oneshot`.
@@ -382,6 +388,109 @@ pub async fn seed_device_at_snapshot(
     .execute(pool)
     .await
     .expect("set snapshot cursor");
+}
+
+/// Creates a pairing session through the public endpoint and returns its body.
+pub async fn create_pairing(
+    app: &Router,
+    device_id: &str,
+    sign_seed: [u8; 32],
+    wrap_seed: [u8; 32],
+    ephemeral_seed: [u8; 32],
+) -> serde_json::Value {
+    use tower::ServiceExt;
+
+    let body = json!({
+        "deviceId": device_id,
+        "deviceSignPub": hex(&pubkey(sign_seed)),
+        "deviceWrapPub": hex(&pubkey(wrap_seed)),
+        "ephemeralPub": hex(&pubkey(ephemeral_seed)),
+        "deviceName": "Target",
+        "platform": "test",
+    });
+    let response = app
+        .clone()
+        .oneshot(json_request("POST", "/v1/pairing/sessions", &body))
+        .await
+        .expect("create pairing request");
+    assert_eq!(
+        response.status(),
+        axum::http::StatusCode::CREATED,
+        "create pairing status"
+    );
+    json_body(response).await
+}
+
+/// Creates a session, then asserts the code needs admin auth and works once.
+pub async fn assert_code_one_time(pool: &PgPool) {
+    use tower::ServiceExt;
+
+    let owner_seed = [7u8; 32];
+    let state = test_state(pool.clone());
+    seed_space(pool, "space-1", owner_seed).await;
+    seed_device(pool, "space-1", "device-b", &[8u8; 32], false).await;
+    let app = test_app_with_state(state.clone());
+
+    let created = create_pairing(&app, "target-1", [4u8; 32], [5u8; 32], [6u8; 32]).await;
+    let code = created["code"].as_str().expect("code").to_string();
+    let join_body = |code: &str| json!({ "code": code, "ephemeralPub": hex(&[9u8; 32]) });
+
+    let request = signed_json_request(
+        &state,
+        "POST",
+        "/v1/pairing/sessions/join",
+        &join_body("00000-00000"),
+        "device-a",
+        owner_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::NOT_FOUND,
+        "wrong code"
+    );
+
+    let request = signed_json_request(
+        &state,
+        "POST",
+        "/v1/pairing/sessions/join",
+        &join_body(&code),
+        "device-b",
+        [8u8; 32],
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::FORBIDDEN,
+        "non-admin join"
+    );
+
+    let normalized = code.replace('-', "").to_lowercase();
+    let request = signed_json_request(
+        &state,
+        "POST",
+        "/v1/pairing/sessions/join",
+        &join_body(&normalized),
+        "device-a",
+        owner_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::OK,
+        "normalized code join"
+    );
+
+    let request = signed_json_request(
+        &state,
+        "POST",
+        "/v1/pairing/sessions/join",
+        &join_body(&code),
+        "device-a",
+        owner_seed,
+    );
+    assert_eq!(
+        app.oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::NOT_FOUND,
+        "code is one time"
+    );
 }
 
 /// Reads a response body as JSON.

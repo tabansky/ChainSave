@@ -6,6 +6,8 @@ pub mod certs;
 pub mod config;
 pub mod control;
 pub mod error;
+pub mod pairing;
+pub mod rate_limit;
 pub mod relay;
 pub mod state;
 
@@ -24,6 +26,8 @@ pub fn app(state: AppState) -> Router {
         .route("/healthz", get(healthz))
         .merge(control::public_router())
         .merge(control::authenticated_router(state.clone()))
+        .merge(pairing::public_router())
+        .merge(pairing::authenticated_router(state.clone()))
         .merge(relay::router(state.clone()))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
