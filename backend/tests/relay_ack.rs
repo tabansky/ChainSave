@@ -11,6 +11,12 @@ async fn ack_by_all_devices_deletes_old_changes(pool: sqlx::PgPool) {
     common::seed_device(&pool, "space-1", "device-b", &b, true).await;
     common::push_change(&pool, "space-1", "device-a", "c1", 1).await;
     common::push_change(&pool, "space-1", "device-a", "c2", 2).await;
+    let used_before: i64 =
+        sqlx::query_scalar("SELECT used_bytes FROM spaces WHERE space_id = 'space-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(used_before > 0, "changes should consume quota");
 
     backend::relay::acks::apply_ack(&pool, "space-1", "device-a", 2)
         .await
@@ -36,6 +42,43 @@ async fn ack_by_all_devices_deletes_old_changes(pool: sqlx::PgPool) {
         .await
         .unwrap();
     assert_eq!(head, 2);
+    let used_after: i64 =
+        sqlx::query_scalar("SELECT used_bytes FROM spaces WHERE space_id = 'space-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(used_after, 0, "GC should release the acked change bytes");
+    let deleted = backend::relay::acks::gc_changes(&pool, "space-1")
+        .await
+        .unwrap();
+    assert!(deleted.is_empty());
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn gc_clamps_used_bytes_at_zero(pool: sqlx::PgPool) {
+    let (a, b) = ([8u8; 32], [9u8; 32]);
+    common::seed_space(&pool, "space-1", [7u8; 32]).await;
+    common::seed_device(&pool, "space-1", "device-a", &a, true).await;
+    common::seed_device(&pool, "space-1", "device-b", &b, true).await;
+    common::push_change(&pool, "space-1", "device-a", "c1", 1).await;
+    common::push_change(&pool, "space-1", "device-a", "c2", 2).await;
+    sqlx::query("UPDATE spaces SET used_bytes = 1 WHERE space_id = 'space-1'")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    backend::relay::acks::apply_ack(&pool, "space-1", "device-a", 2)
+        .await
+        .unwrap();
+    backend::relay::acks::apply_ack(&pool, "space-1", "device-b", 2)
+        .await
+        .unwrap();
+    let used_after: i64 =
+        sqlx::query_scalar("SELECT used_bytes FROM spaces WHERE space_id = 'space-1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(used_after, 0, "used_bytes must clamp at zero");
 }
 
 #[sqlx::test(migrations = "./migrations")]

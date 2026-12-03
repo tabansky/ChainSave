@@ -90,6 +90,16 @@ pub async fn apply_ack(
 /// Returns [`AppError::internal`] on database failure.
 pub async fn gc_changes(pool: &PgPool, space_id: &str) -> Result<Vec<i64>, AppError> {
     let mut tx = pool.begin().await.map_err(|_| AppError::internal())?;
+    // Lock the space first so this path orders its locks like `apply_ack`.
+    let locked: Option<i32> =
+        sqlx::query_scalar("SELECT 1 FROM spaces WHERE space_id = $1 FOR UPDATE")
+            .bind(space_id)
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|_| AppError::internal())?;
+    if locked.is_none() {
+        return Ok(Vec::new());
+    }
     let deleted = gc_changes_in(&mut tx, space_id).await?;
     tx.commit().await.map_err(|_| AppError::internal())?;
     Ok(deleted)
