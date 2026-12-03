@@ -4,6 +4,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+use crate::error::AppError;
+
 #[derive(Debug, Clone)]
 struct Window {
     start: Instant,
@@ -11,14 +13,34 @@ struct Window {
 }
 
 /// Fixed-window counter keyed by an arbitrary string.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct RateLimiter {
     windows: Arc<Mutex<HashMap<String, Window>>>,
+    limit: u32,
+    window: Duration,
 }
 
 impl RateLimiter {
-    pub fn new() -> Self {
-        Self::default()
+    /// Builds a limiter whose [`RateLimiter::check`] uses `limit` per `window`.
+    pub fn new(limit: u32, window: Duration) -> Self {
+        Self {
+            windows: Arc::new(Mutex::new(HashMap::new())),
+            limit,
+            window,
+        }
+    }
+
+    /// Records one event for `key` and rejects it once the limit is reached.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`AppError::too_many_requests`] when `key` is at the limit.
+    pub fn check(&self, key: &str) -> Result<(), AppError> {
+        if self.record(key, self.limit, self.window) {
+            Ok(())
+        } else {
+            Err(AppError::too_many_requests())
+        }
     }
 
     /// Records an event and returns `false` when `key` is already at `limit`.
@@ -71,17 +93,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn record_stops_at_the_limit_and_reset_reopens_it() {
-        let limiter = RateLimiter::new();
+    fn check_stops_at_the_limit_and_reset_reopens_it() {
+        let limiter = RateLimiter::new(2, Duration::from_secs(60));
+
+        assert!(limiter.check("key").is_ok());
+        assert!(limiter.check("key").is_ok());
+        assert!(limiter.check("key").is_err());
+
+        limiter.reset("key");
+        assert!(limiter.check("key").is_ok());
+    }
+
+    #[test]
+    fn record_and_is_limited_share_one_window() {
+        let limiter = RateLimiter::new(1, Duration::from_secs(60));
         let window = Duration::from_secs(60);
 
         assert!(limiter.record("key", 2, window));
-        assert!(limiter.record("key", 2, window));
-        assert!(!limiter.record("key", 2, window));
-        assert!(limiter.is_limited("key", 2, window));
-
-        limiter.reset("key");
         assert!(!limiter.is_limited("key", 2, window));
         assert!(limiter.record("key", 2, window));
+        assert!(limiter.is_limited("key", 2, window));
+        assert!(!limiter.record("key", 2, window));
     }
 }

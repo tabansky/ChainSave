@@ -3,7 +3,7 @@
 use axum::Extension;
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{Path, State};
+use axum::extract::{ConnectInfo, Path, State};
 use axum::http::StatusCode;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -12,6 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::{Postgres, Transaction};
+use std::net::SocketAddr;
 use uuid::Uuid;
 
 use crate::auth::{AuthDevice, require_admin};
@@ -97,24 +98,25 @@ pub struct ProbeBody {
 ///
 /// # Errors
 ///
-/// Returns [`AppError::too_many_requests`] when the global create limit is
-/// reached, [`AppError::bad_request`] when the body or a public key is
-/// malformed, and [`AppError::internal`] on database failure.
+/// Returns [`AppError::too_many_requests`] when the per-client create limit is
+/// reached, [`AppError::bad_request`] when the body, device id, or a public key
+/// is malformed, and [`AppError::internal`] on database failure.
 pub async fn create(
     State(state): State<AppState>,
+    connect_info: Option<Extension<ConnectInfo<SocketAddr>>>,
     payload: Result<Json<CreateSession>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Value>), AppError> {
-    if !state.rate_limiter.record(
-        CREATE_LIMIT_KEY,
-        state.config.pairing_create_limit,
-        rate_window(&state),
-    ) {
-        return Err(AppError::too_many_requests());
-    }
+    // `Option<ConnectInfo<_>>` has no extractor in axum 0.8, so read the
+    // service-provided extension indirectly; oneshot tests fall back to a
+    // single global key.
+    let key = match connect_info {
+        Some(Extension(ConnectInfo(addr))) => format!("{CREATE_LIMIT_KEY}:{}", addr.ip()),
+        None => CREATE_LIMIT_KEY.to_owned(),
+    };
+    state.rate_limiter.check(&key)?;
+
     let Json(body) = payload?;
-    if body.device_id.trim().is_empty() {
-        return Err(AppError::bad_request());
-    }
+    let device_id = Uuid::parse_str(body.device_id.trim()).map_err(|_| AppError::bad_request())?;
     let sign_pub = decode_pub(&body.device_sign_pub)?;
     let wrap_pub = decode_pub(&body.device_wrap_pub)?;
     let ephemeral_pub = decode_pub(&body.ephemeral_pub)?;
@@ -132,7 +134,7 @@ pub async fn create(
     )
     .bind(pairing_id)
     .bind(&code_hash)
-    .bind(&body.device_id)
+    .bind(device_id.to_string())
     .bind(&sign_pub)
     .bind(&wrap_pub)
     .bind(&ephemeral_pub)
@@ -525,10 +527,11 @@ async fn delete_session(
     state_name: &str,
     registered: bool,
 ) -> Result<(), AppError> {
-    if registered
-        && state_name != "complete"
-        && let (Some(space_id), Some(device_id)) = (space_id, target_device_id)
-    {
+    // A completed session keeps its metadata (and device) until the TTL sweep.
+    if state_name == "complete" {
+        return Ok(());
+    }
+    if registered && let (Some(space_id), Some(device_id)) = (space_id, target_device_id) {
         sqlx::query("DELETE FROM devices WHERE space_id = $1 AND device_id = $2")
             .bind(space_id)
             .bind(device_id)
@@ -549,11 +552,6 @@ async fn delete_session(
             .map_err(|_| AppError::internal())?;
     }
 
-    sqlx::query("DELETE FROM snapshot_chunks WHERE pairing_id = $1")
-        .bind(pairing_id)
-        .execute(&mut **tx)
-        .await
-        .map_err(|_| AppError::internal())?;
     sqlx::query("DELETE FROM pairing_sessions WHERE pairing_id = $1")
         .bind(pairing_id)
         .execute(&mut **tx)

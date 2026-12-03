@@ -21,10 +21,17 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 pub fn test_state(pool: PgPool) -> AppState {
+    let config = Config::default();
+    let rate_limiter = RateLimiter::new(
+        config.pairing_create_limit,
+        std::time::Duration::from_secs(
+            u64::try_from(config.pairing_rate_window_seconds).unwrap_or_default(),
+        ),
+    );
     AppState {
         pool,
-        config: Arc::new(Config::default()),
-        rate_limiter: RateLimiter::new(),
+        config: Arc::new(config),
+        rate_limiter,
     }
 }
 
@@ -42,6 +49,9 @@ pub fn pubkey(seed: [u8; 32]) -> Vec<u8> {
         .to_bytes()
         .to_vec()
 }
+
+/// Target device id shared by pairing fixtures.
+pub const TARGET_DEVICE_ID: &str = "0198b6a0-0000-7000-8000-000000000001";
 
 pub fn b64(bytes: &[u8]) -> String {
     STANDARD.encode(bytes)
@@ -431,7 +441,7 @@ pub async fn assert_code_one_time(pool: &PgPool) {
     seed_device(pool, "space-1", "device-b", &[8u8; 32], false).await;
     let app = test_app_with_state(state.clone());
 
-    let created = create_pairing(&app, "target-1", [4u8; 32], [5u8; 32], [6u8; 32]).await;
+    let created = create_pairing(&app, TARGET_DEVICE_ID, [4u8; 32], [5u8; 32], [6u8; 32]).await;
     let code = created["code"].as_str().expect("code").to_string();
     let join_body = |code: &str| json!({ "code": code, "ephemeralPub": hex(&[9u8; 32]) });
 

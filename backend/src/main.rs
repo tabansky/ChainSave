@@ -1,4 +1,6 @@
+use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
 use backend::app;
@@ -35,10 +37,19 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("bind {}", config.bind_addr))?;
     tracing::info!(addr = %config.bind_addr, "listening");
 
+    let rate_limiter = RateLimiter::new(
+        config.pairing_create_limit,
+        Duration::from_secs(u64::try_from(config.pairing_rate_window_seconds).unwrap_or_default()),
+    );
     let state = AppState {
         pool,
         config: Arc::new(config),
-        rate_limiter: RateLimiter::new(),
+        rate_limiter,
     };
-    axum::serve(listener, app(state)).await.context("serve")
+    axum::serve(
+        listener,
+        app(state).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .await
+    .context("serve")
 }
