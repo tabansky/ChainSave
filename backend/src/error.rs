@@ -69,3 +69,62 @@ impl IntoResponse for AppError {
         (self.status, Json(json!({ "error": self.code }))).into_response()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use http_body_util::BodyExt;
+    use serde_json::{Value, json};
+
+    #[tokio::test]
+    async fn constructors_render_frozen_status_and_error_code() {
+        let cases = [
+            (
+                AppError::bad_request(),
+                StatusCode::BAD_REQUEST,
+                "bad_request",
+            ),
+            (
+                AppError::unauthorized(),
+                StatusCode::UNAUTHORIZED,
+                "unauthorized",
+            ),
+            (AppError::forbidden(), StatusCode::FORBIDDEN, "forbidden"),
+            (AppError::not_found(), StatusCode::NOT_FOUND, "not_found"),
+            (AppError::conflict(), StatusCode::CONFLICT, "conflict"),
+            (
+                AppError::payload_too_large(),
+                StatusCode::PAYLOAD_TOO_LARGE,
+                "payload_too_large",
+            ),
+            (
+                AppError::update_required(),
+                StatusCode::UPGRADE_REQUIRED,
+                "update_required",
+            ),
+            (
+                AppError::too_many_requests(),
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limited",
+            ),
+            (
+                AppError::quota_exceeded(),
+                StatusCode::INSUFFICIENT_STORAGE,
+                "quota_exceeded",
+            ),
+            (
+                AppError::internal(),
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "internal",
+            ),
+        ];
+
+        for (error, status, code) in cases {
+            let response = error.into_response();
+            assert_eq!(response.status(), status, "status for {code}");
+            let body = response.into_body().collect().await.unwrap().to_bytes();
+            let body: Value = serde_json::from_slice(&body).unwrap();
+            assert_eq!(body, json!({ "error": code }), "body for {code}");
+        }
+    }
+}

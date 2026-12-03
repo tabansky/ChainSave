@@ -10,6 +10,9 @@ use tower_http::trace::TraceLayer;
 
 use crate::state::AppState;
 
+/// Wire schema version shared by change sets, snapshots, and spaces.
+pub const SYNC_SCHEMA_VERSION: i64 = 1;
+
 /// Builds the router. Request bodies are never logged.
 pub fn app(state: AppState) -> Router {
     Router::new()
