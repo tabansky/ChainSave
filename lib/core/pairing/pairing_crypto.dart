@@ -96,9 +96,8 @@ class PairingCrypto {
 
   /// Derives a deterministic X25519 proof from the ephemeral DH shared secret.
   ///
-  /// Both sides compute the same value only when they agree on both ephemeral
-  /// public keys, so an active server that substitutes keys cannot make the two
-  /// sides' SAS or session key match.
+  /// The proof alone is equal under correlated key substitution, so the
+  /// session key and SAS also bind the sorted ephemeral public-key transcript.
   List<int> dhProof({
     required String pairingId,
     required List<int> ownSecret,

@@ -105,7 +105,9 @@ want to help with a specific slice.
   state. It does not receive item text, chat names, tags, or file contents.
 - **Code + SAS pairing.** A new device joins with a one-time code, and both
   devices show the same short code (SAS) for confirmation. The server relays an
-  encrypted snapshot but never sees plaintext or keys.
+  encrypted snapshot; a passive server never sees plaintext or keys. SAS is the
+  active-MITM check: if the codes differ, cancel. If a mismatched SAS is
+  confirmed anyway, a server that substituted the ephemeral keys can decrypt.
 - **Sync is optional.** You can use ChainSave without an account or a server.
 - **Sync is not backup.** A separate encrypted backup/restore flow is planned.
 - **Link previews are a direct request.** When enabled, your device fetches the
@@ -168,8 +170,9 @@ To add a second device:
    server URL, and start pairing. Note the one-time code it shows.
 2. On the existing device, open Settings → Sync → **Add device**, enter that
    code, and connect.
-3. Compare the short SAS shown on both devices and confirm it on each. The new
-   device downloads the encrypted snapshot and replaces its local sync state.
+3. Compare the short SAS shown on both devices and confirm it on each. If the
+   codes differ, cancel: that is the active-MITM check. The new device downloads
+   the encrypted snapshot and replaces its local sync state.
 
 Joining replaces local data, so the join screen warns before starting. The
 snapshot carries chat, item, tag, and attachment **metadata**, but not
