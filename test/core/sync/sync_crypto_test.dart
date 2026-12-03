@@ -119,6 +119,37 @@ void main() {
     );
   });
 
+  test('boxEasy/boxOpenEasy round-trips and rejects tampering', () {
+    final a = crypto.generateWrapKeyPair();
+    final b = crypto.generateWrapKeyPair();
+    final nonce = List<int>.generate(24, (i) => i);
+    final cipherText = crypto.boxEasy(
+      message: utf8.encode('hello'),
+      nonce: nonce,
+      publicKey: b.publicKey,
+      secretKey: a.secretKey,
+    );
+    expect(
+      crypto.boxOpenEasy(
+        cipherText: cipherText,
+        nonce: nonce,
+        publicKey: a.publicKey,
+        secretKey: b.secretKey,
+      ),
+      utf8.encode('hello'),
+    );
+    final bad = Uint8List.fromList(cipherText)..[0] ^= 0xff;
+    expect(
+      () => crypto.boxOpenEasy(
+        cipherText: bad,
+        nonce: nonce,
+        publicKey: a.publicKey,
+        secretKey: b.secretKey,
+      ),
+      throwsA(isA<SyncCryptoException>()),
+    );
+  });
+
   test('openSealed rejects tampered ciphertext', () {
     final pair = crypto.generateWrapKeyPair();
     final sealed = crypto.sealTo(

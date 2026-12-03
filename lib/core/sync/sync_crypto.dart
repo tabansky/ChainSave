@@ -216,6 +216,54 @@ class SyncCrypto {
     }
   }
 
+  /// Encrypts [message] to [publicKey] with `crypto_box_easy`.
+  Uint8List boxEasy({
+    required List<int> message,
+    required List<int> nonce,
+    required List<int> publicKey,
+    required List<int> secretKey,
+  }) {
+    _requireLength(publicKey, _keyBytes, 'publicKey');
+    _requireLength(secretKey, _keyBytes, 'secretKey');
+    final secureKey = SecureKey.fromList(sodium, _bytes(secretKey));
+    try {
+      return sodium.crypto.box.easy(
+        message: _bytes(message),
+        nonce: _bytes(nonce),
+        publicKey: _bytes(publicKey),
+        secretKey: secureKey,
+      );
+    } catch (error) {
+      throw SyncCryptoException('Box encryption failed', error);
+    } finally {
+      secureKey.dispose();
+    }
+  }
+
+  /// Opens a message encrypted with [boxEasy].
+  Uint8List boxOpenEasy({
+    required List<int> cipherText,
+    required List<int> nonce,
+    required List<int> publicKey,
+    required List<int> secretKey,
+  }) {
+    _requireLength(publicKey, _keyBytes, 'publicKey');
+    _requireLength(secretKey, _keyBytes, 'secretKey');
+    final secureKey = SecureKey.fromList(sodium, _bytes(secretKey));
+    try {
+      return sodium.crypto.box.openEasy(
+        cipherText: _bytes(cipherText),
+        nonce: _bytes(nonce),
+        publicKey: _bytes(publicKey),
+        secretKey: secureKey,
+      );
+    } catch (error) {
+      throw SyncCryptoException('Box decryption failed', error);
+    } finally {
+      secureKey.dispose();
+    }
+  }
+
   static Uint8List _bytes(List<int> value) =>
       value is Uint8List ? value : Uint8List.fromList(value);
 
