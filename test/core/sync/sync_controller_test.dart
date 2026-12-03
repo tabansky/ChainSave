@@ -352,6 +352,39 @@ void main() {
     expect(registrations.calls, 1);
   });
 
+  test('a queued run cannot start once withSyncPaused has begun', () async {
+    final controller = await enable();
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await controller.syncNow();
+    registrations.calls = 0;
+
+    final block = Completer<void>();
+    headsGate
+      ..block = block
+      ..entered = Completer<void>();
+
+    // Start a run and hold it in heads(), then queue a second trigger that
+    // waits for the first run to finish.
+    final first = controller.syncNow();
+    await headsGate.entered!.future;
+    final queued = controller.syncNow();
+
+    var callsAtActionStart = -1;
+    var callsDuringAction = -1;
+    final paused = controller.withSyncPaused(() async {
+      callsAtActionStart = registrations.calls;
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      callsDuringAction = registrations.calls;
+    });
+    await pumpEventQueue();
+
+    block.complete();
+    await Future.wait([first, queued, paused]);
+
+    expect(callsAtActionStart, greaterThan(0));
+    expect(callsDuringAction, callsAtActionStart);
+  });
+
   test('owner identity registers once per run', () async {
     final controller = await enable();
     await controller.setRelayUrl(relay.baseUri.toString());

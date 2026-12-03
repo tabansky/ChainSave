@@ -191,10 +191,13 @@ class SyncController extends AsyncNotifier<SyncStatus> {
     _debounce = null;
     _backoff?.cancel();
     _backoff = null;
-    final active = _active;
-    if (active != null) await active;
     _paused = true;
     try {
+      while (true) {
+        final active = _active;
+        if (active == null) break;
+        await active;
+      }
       return await action();
     } finally {
       _paused = false;
@@ -210,7 +213,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
       _rerun = true;
       await active;
     }
-    if (_changingRelayUrl) return;
+    if (_paused || _changingRelayUrl) return;
     final run = _runLoop();
     _active = run;
     try {
