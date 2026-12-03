@@ -176,6 +176,7 @@ void main() {
   tearDown(() => relay.close());
 
   test('A pushes, B pulls and applies, both converge', () async {
+    await ChatRepository(dbA, clockA).create('Initial');
     await markAllDirty(dbA);
     await engineA.runOnce(
       identity: identityA,
@@ -200,6 +201,22 @@ void main() {
     expect((await cursor(dbB, relay.baseUri)).lastPulledSeq, 2);
     expect((await cursor(dbB, relay.baseUri)).lastAckSeq, 2);
   });
+
+  test(
+    'a run with an empty dirty queue and no local changes pushes nothing',
+    () async {
+      await engineA.runOnce(
+        identity: identityA,
+        relayUrl: relay.baseUri,
+        client: clientA,
+      );
+
+      expect(relay.changes, isEmpty);
+      final row = await cursor(dbA, relay.baseUri);
+      expect(row.lastPulledSeq, 0);
+      expect(row.lastAckSeq, 0);
+    },
+  );
 
   test(
     'a second run without edits neither pushes nor re-clears dirty',

@@ -65,9 +65,7 @@ class SyncEngine {
     }
 
     final dirty = await db.select(db.syncDirty).get();
-    // A brand-new relay has no baseline; push the (possibly empty) current
-    // state once so the first pull has a recorded base hash.
-    if (dirty.isNotEmpty || (stateHash == null && head.seq == 0)) {
+    if (dirty.isNotEmpty) {
       final changeSet = await buildChangeSet(
         db,
         identity: identity,
