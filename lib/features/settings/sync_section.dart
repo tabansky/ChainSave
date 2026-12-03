@@ -21,6 +21,7 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
   final _relay = TextEditingController();
   String? _relayError;
   bool _urlSeeded = false;
+  bool _enabling = false;
 
   @override
   void dispose() {
@@ -35,7 +36,9 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
   }
 
   Future<void> _enable() async {
+    if (_enabling) return;
     final s = AppStrings.of(context);
+    setState(() => _enabling = true);
     try {
       final artifacts = await ref
           .read(syncStatusProvider.notifier)
@@ -47,6 +50,8 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
       if (mounted) ref.invalidate(syncStatusProvider);
     } catch (_) {
       _snack(s.couldNotSaveSettings);
+    } finally {
+      if (mounted) setState(() => _enabling = false);
     }
   }
 
@@ -162,8 +167,9 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
-    final status = ref.watch(syncStatusProvider).value;
-    final enabled = status?.deviceId != null;
+    final statusAsync = ref.watch(syncStatusProvider);
+    final status = statusAsync.value;
+    final loading = statusAsync.isLoading && !statusAsync.hasValue;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -174,16 +180,25 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
               ?.copyWith(color: Theme.of(context).colorScheme.primary),
         ),
         const SizedBox(height: 8),
-        if (!enabled) ...[
+        if (loading)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: LinearProgressIndicator(minHeight: 2),
+          )
+        else if (status?.deviceId != null)
+          _enabledContent(s, status!)
+        else ...[
           Text(s.syncEnableExplain),
           _experimentalNote(s),
           const SizedBox(height: 12),
           Align(
             alignment: Alignment.centerLeft,
-            child: FilledButton(onPressed: _enable, child: Text(s.syncEnable)),
+            child: FilledButton(
+              onPressed: _enabling ? null : _enable,
+              child: Text(s.syncEnable),
+            ),
           ),
-        ] else
-          _enabledContent(s, status!),
+        ],
       ],
     );
   }

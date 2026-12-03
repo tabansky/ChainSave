@@ -4,7 +4,9 @@ import 'package:favourites/core/i18n/app_strings.dart';
 import 'package:favourites/core/i18n/en.dart';
 import 'package:favourites/core/store/app_store.dart';
 import 'package:favourites/core/store/providers.dart';
+import 'package:favourites/core/sync/change_set.dart';
 import 'package:favourites/core/sync/identity.dart';
+import 'package:favourites/core/sync/relay_client.dart';
 import 'package:favourites/core/sync/sync_crypto.dart';
 import 'package:favourites/core/time/hlc.dart';
 import 'package:favourites/features/settings/sync_section.dart';
@@ -18,6 +20,25 @@ import '../../helpers/test_database.dart';
 class _TestAppStore extends AppStore {
   @override
   Future<AppState> build() async => const AppState(chats: [], items: {});
+
+  @override
+  Future<void> reload() async {}
+}
+
+class _FakeRelayClient implements RelayClient {
+  @override
+  Future<RelayHead> heads() async =>
+      const RelayHead(seq: 0, stateHash: null, epoch: 0, schemaVersion: 1);
+
+  @override
+  Future<List<RelayChange>> pull({required int since, int limit = 100}) async =>
+      const [];
+
+  @override
+  Future<int> push(ChangeSet changeSet) async => 1;
+
+  @override
+  Future<void> ack(int seq) async {}
 }
 
 Future<({AppDatabase db, MemorySecretStore store})> pumpSection(
@@ -43,6 +64,9 @@ Future<({AppDatabase db, MemorySecretStore store})> pumpSection(
           (ref) async => HlcClock(deviceId: 'device-a'),
         ),
         appStoreProvider.overrideWith(_TestAppStore.new),
+        relayClientFactoryProvider.overrideWithValue(
+          (baseUrl, identity, crypto) => _FakeRelayClient(),
+        ),
       ],
       child: MaterialApp(
         locale: const Locale('en'),
@@ -75,6 +99,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(await scope.store.read('favourites.sync.pending_enable'), isNull);
     expect(find.textContaining(RegExp(r'^[0-9a-f]{64}$')), findsNothing);
+    expect(find.text('Sync enabled'), findsOneWidget);
+  });
+
+  testWidgets('double tap enable opens one secret dialog', (tester) async {
+    final scope = await pumpSection(tester);
+    final enable = find.text('Enable sync');
+    await tester.tap(enable);
+    await tester.tap(enable);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^[0-9a-f]{64}$')), findsOneWidget);
+    await tester.tap(find.byType(Checkbox));
+    await tester.pump();
+    await tester.tap(
+      find.widgetWithText(FilledButton, 'I saved my recovery secret'),
+    );
+    await tester.pumpAndSettle();
+    expect(await scope.store.read('favourites.sync.pending_enable'), isNull);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Sync enabled'), findsOneWidget);
   });
 
   testWidgets('cancel abort leaves no identity', (tester) async {
