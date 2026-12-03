@@ -321,6 +321,37 @@ void main() {
     expect(kind(), SyncStatusKind.offline);
   });
 
+  test('withSyncPaused blocks runs until the action completes', () async {
+    final controller = await enable();
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await controller.syncNow();
+    registrations.calls = 0;
+
+    final order = <String>[];
+    final paused = controller.withSyncPaused(() async {
+      order.add('start');
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      order.add('end');
+    });
+    await pumpEventQueue();
+
+    // A trigger during the pause must not start a concurrent run.
+    await controller.syncNow();
+    expect(order, ['start']);
+    expect(registrations.calls, 0);
+
+    await paused;
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (registrations.calls < 1) {
+      if (DateTime.now().isAfter(deadline)) fail('post-pause run never started');
+      await Future<void>.delayed(const Duration(milliseconds: 5));
+    }
+    await pumpEventQueue();
+
+    expect(order, ['start', 'end']);
+    expect(registrations.calls, 1);
+  });
+
   test('owner identity registers once per run', () async {
     final controller = await enable();
     await controller.setRelayUrl(relay.baseUri.toString());

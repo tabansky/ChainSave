@@ -33,6 +33,21 @@ class SyncEngine {
     required RelayClient client,
     DateTime? now,
   }) async {
+    await syncToHead(
+      identity: identity,
+      relayUrl: relayUrl,
+      client: client,
+      now: now,
+    );
+  }
+
+  /// One push → pull → ACK pass, returning the relay head this run synced to.
+  Future<({int seq, String stateHash})> syncToHead({
+    required IdentityState identity,
+    required Uri relayUrl,
+    required RelayClient client,
+    DateTime? now,
+  }) async {
     final at = now ?? DateTime.now();
     final url = relayUrl.toString();
     final existing = await (db.select(
@@ -114,5 +129,6 @@ class SyncEngine {
 
     lastSeen = at.millisecondsSinceEpoch;
     await persist();
+    return (seq: lastPulledSeq, stateHash: stateHash ?? '');
   }
 }

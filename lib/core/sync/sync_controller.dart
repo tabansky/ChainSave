@@ -82,6 +82,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   Future<void>? _active;
   bool _rerun = false;
   bool _changingRelayUrl = false;
+  bool _paused = false;
   int _failures = 0;
 
   @override
@@ -182,8 +183,27 @@ class SyncController extends AsyncNotifier<SyncStatus> {
     await _run();
   }
 
+  /// Runs [action] with sync runs held off so callers can read a stable local
+  /// state (pairing export/apply). One run is queued when the action finishes.
+  Future<T> withSyncPaused<T>(Future<T> Function() action) async {
+    await future;
+    _debounce?.cancel();
+    _debounce = null;
+    _backoff?.cancel();
+    _backoff = null;
+    final active = _active;
+    if (active != null) await active;
+    _paused = true;
+    try {
+      return await action();
+    } finally {
+      _paused = false;
+      _scheduleRun();
+    }
+  }
+
   Future<void> _run() async {
-    if (_changingRelayUrl) return;
+    if (_paused || _changingRelayUrl) return;
     while (true) {
       final active = _active;
       if (active == null) break;
@@ -333,7 +353,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   }
 
   void _scheduleRun([Duration delay = Duration.zero]) {
-    if (_changingRelayUrl) return;
+    if (_paused || _changingRelayUrl) return;
     _debounce?.cancel();
     _debounce = Timer(delay, () {
       _debounce = null;

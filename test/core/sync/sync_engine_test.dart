@@ -562,6 +562,19 @@ void main() {
     expect(clockB.next().text.compareTo(remoteHlc), greaterThan(0));
   });
 
+  test('syncToHead returns the head seq and state hash', () async {
+    await ChatRepository(dbA, clockA).create('Dev');
+
+    final result = await engineA.syncToHead(
+      identity: identityA,
+      relayUrl: relay.baseUri,
+      client: clientA,
+    );
+
+    expect(result.seq, 1);
+    expect(result.stateHash, isNotEmpty);
+  });
+
   test(
     'changing the relay URL pushes the full state to the new relay',
     () async {
