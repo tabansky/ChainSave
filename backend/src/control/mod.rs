@@ -1,5 +1,8 @@
 //! Control-plane routes.
 
+pub mod devices;
+pub mod envelopes;
+pub mod recovery;
 pub mod spaces;
 
 use axum::Router;
@@ -7,8 +10,9 @@ use axum::extract::Request;
 use axum::http::header::CONTENT_LENGTH;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 
+use crate::auth::{AuthDevice, require_auth};
 use crate::error::AppError;
 use crate::state::AppState;
 
@@ -21,6 +25,34 @@ pub fn public_router() -> Router<AppState> {
         .route("/v1/spaces", post(spaces::create_space))
         .route("/v1/spaces/{space_id}", get(spaces::get_space))
         .route_layer(middleware::from_fn(limit_body))
+}
+
+/// Routes that require an authenticated device.
+pub fn authenticated_router(state: AppState) -> Router<AppState> {
+    Router::new()
+        .route(
+            "/v1/spaces/{space_id}/devices",
+            get(devices::list_devices).post(devices::register_device),
+        )
+        .route(
+            "/v1/spaces/{space_id}/key-envelopes/{device_id}",
+            get(envelopes::get_envelope),
+        )
+        .route(
+            "/v1/spaces/{space_id}/recovery-bundle",
+            put(recovery::put_bundle).get(recovery::get_bundle),
+        )
+        .route_layer(middleware::from_fn_with_state(state, require_auth))
+        .route_layer(middleware::from_fn(limit_body))
+}
+
+/// Rejects a request whose authenticated device belongs to another space.
+pub(crate) fn require_space(auth: &AuthDevice, space_id: &str) -> Result<(), AppError> {
+    if auth.space_id == space_id {
+        Ok(())
+    } else {
+        Err(AppError::forbidden())
+    }
 }
 
 async fn limit_body(request: Request, next: Next) -> Result<Response, AppError> {

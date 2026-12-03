@@ -22,6 +22,7 @@ pub fn app(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .merge(control::public_router())
+        .merge(control::authenticated_router(state.clone()))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }

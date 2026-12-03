@@ -240,6 +240,28 @@ pub fn auth_headers(
     headers
 }
 
+/// Builds a signed JSON request ready for `Router::oneshot`.
+pub fn signed_json_request(
+    state: &AppState,
+    method: &str,
+    uri: &str,
+    body: &serde_json::Value,
+    device_id: &str,
+    seed: [u8; 32],
+) -> Request<Body> {
+    let bytes = serde_json::to_vec(body).expect("json body serializes");
+    let uri: Uri = uri.parse().expect("valid uri");
+    let headers = auth_headers(state, device_id, &seed, method, &uri, &bytes, now_ms());
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/json")
+        .body(Body::from(bytes))
+        .expect("valid request");
+    request.headers_mut().extend(headers);
+    request
+}
+
 /// Builds a signed request ready for `Router::oneshot`.
 pub fn signed_request(
     state: &AppState,
