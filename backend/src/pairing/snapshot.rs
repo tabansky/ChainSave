@@ -3,7 +3,7 @@
 use axum::Extension;
 use axum::Json;
 use axum::body::Bytes;
-use axum::extract::rejection::JsonRejection;
+use axum::extract::rejection::{BytesRejection, JsonRejection};
 use axum::extract::{Path, State};
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
@@ -63,9 +63,10 @@ pub async fn upload_chunk(
     State(state): State<AppState>,
     Extension(auth): Extension<AuthDevice>,
     Path((pairing_id, index)): Path<(String, u32)>,
-    body: Bytes,
+    body: Result<Bytes, BytesRejection>,
 ) -> Result<StatusCode, AppError> {
     let pairing_id = parse_id(&pairing_id)?;
+    let body = body.map_err(|_| AppError::payload_too_large())?;
     let chunk_limit = state.config.snapshot_chunk_bytes.saturating_add(4096);
     if body.len() > chunk_limit {
         return Err(AppError::payload_too_large());

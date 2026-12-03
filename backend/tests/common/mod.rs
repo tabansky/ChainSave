@@ -729,10 +729,16 @@ pub async fn assert_snapshot_guards(pool: &PgPool) {
         "device-a",
         fixture.source_seed,
     );
+    let response = app.clone().oneshot(request).await.unwrap();
     assert_eq!(
-        app.clone().oneshot(request).await.unwrap().status(),
+        response.status(),
         StatusCode::PAYLOAD_TOO_LARGE,
         "oversized chunk"
+    );
+    assert_eq!(
+        json_body(response).await,
+        serde_json::json!({ "error": "payload_too_large" }),
+        "oversized chunk error body"
     );
 
     sqlx::query("UPDATE pairing_sessions SET snapshot_bytes = $2 WHERE pairing_id = $1")
@@ -749,10 +755,16 @@ pub async fn assert_snapshot_guards(pool: &PgPool) {
         "device-a",
         fixture.source_seed,
     );
+    let response = app.clone().oneshot(request).await.unwrap();
     assert_eq!(
-        app.clone().oneshot(request).await.unwrap().status(),
+        response.status(),
         StatusCode::INSUFFICIENT_STORAGE,
         "snapshot quota"
+    );
+    assert_eq!(
+        json_body(response).await,
+        serde_json::json!({ "error": "quota_exceeded" }),
+        "snapshot quota error body"
     );
     sqlx::query("UPDATE pairing_sessions SET snapshot_bytes = 1024 WHERE pairing_id = $1")
         .bind(pairing_uuid)
