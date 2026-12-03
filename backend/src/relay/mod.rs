@@ -1,5 +1,6 @@
-//! Relay routes: change push/pull and heads.
+//! Relay routes: change push/pull, heads, and ACK retention.
 
+pub mod acks;
 pub mod changes;
 pub mod heads;
 
@@ -8,7 +9,7 @@ use axum::extract::{DefaultBodyLimit, Request, State};
 use axum::http::header::CONTENT_LENGTH;
 use axum::middleware::{self, Next};
 use axum::response::Response;
-use axum::routing::get;
+use axum::routing::{get, post};
 
 use crate::auth::require_auth;
 use crate::error::AppError;
@@ -22,6 +23,7 @@ pub fn router(state: AppState) -> Router<AppState> {
             get(changes::pull_changes).post(changes::push_change),
         )
         .route("/v1/relay/{space_id}/heads", get(heads::get_heads))
+        .route("/v1/relay/{space_id}/acks", post(acks::ack))
         .route_layer(middleware::from_fn_with_state(state.clone(), require_auth))
         .route_layer(middleware::from_fn_with_state(
             state.clone(),

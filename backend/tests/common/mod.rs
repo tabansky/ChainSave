@@ -325,13 +325,17 @@ pub async fn push_change(
         0,
         1,
     );
-    let size = serde_json::to_vec(&payload)
-        .expect("change serializes")
-        .len() as i32;
-    sqlx::query(
+    let size = i32::try_from(
+        serde_json::to_vec(&payload)
+            .expect("change serializes")
+            .len(),
+    )
+    .expect("change fits i32");
+    let inserted = sqlx::query(
         "INSERT INTO changes \
          (space_id, change_seq, change_id, sender_device_id, epoch, payload, payload_size) \
-         VALUES ($1, $2, $3, $4, 0, $5, $6)",
+         VALUES ($1, $2, $3, $4, 0, $5, $6) \
+         ON CONFLICT DO NOTHING",
     )
     .bind(space_id)
     .bind(seq)
@@ -342,9 +346,13 @@ pub async fn push_change(
     .execute(pool)
     .await
     .expect("insert change");
+    if inserted.rows_affected() == 0 {
+        return;
+    }
     sqlx::query(
         "UPDATE spaces SET head_seq = GREATEST(head_seq, $2), used_bytes = used_bytes + $3, \
-         head_state_hash = $4, head_schema_version = 1 WHERE space_id = $1",
+         head_state_hash = CASE WHEN $2 >= head_seq THEN $4 ELSE head_state_hash END, \
+         head_schema_version = 1 WHERE space_id = $1",
     )
     .bind(space_id)
     .bind(seq)
@@ -353,6 +361,27 @@ pub async fn push_change(
     .execute(pool)
     .await
     .expect("advance space head");
+}
+
+/// Seeds a device whose cursor already reflects a snapshot taken at `snapshot_seq`.
+pub async fn seed_device_at_snapshot(
+    pool: &PgPool,
+    space_id: &str,
+    device_id: &str,
+    seed: &[u8; 32],
+    snapshot_seq: i64,
+) {
+    seed_device(pool, space_id, device_id, seed, true).await;
+    sqlx::query(
+        "UPDATE device_cursors SET last_pulled_seq = $3, last_ack_seq = $3 \
+         WHERE space_id = $1 AND device_id = $2",
+    )
+    .bind(space_id)
+    .bind(device_id)
+    .bind(snapshot_seq)
+    .execute(pool)
+    .await
+    .expect("set snapshot cursor");
 }
 
 /// Reads a response body as JSON.
