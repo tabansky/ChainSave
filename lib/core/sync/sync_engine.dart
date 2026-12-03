@@ -64,6 +64,13 @@ class SyncEngine {
       );
     }
 
+    if (lastAckSeq < lastPulledSeq) {
+      // The previous run applied these changes but its ACK failed.
+      await client.ack(lastPulledSeq);
+      lastAckSeq = lastPulledSeq;
+      await persist();
+    }
+
     final dirty = await db.select(db.syncDirty).get();
     if (dirty.isNotEmpty) {
       final changeSet = await buildChangeSet(
@@ -83,6 +90,11 @@ class SyncEngine {
       final changes = await client.pull(since: lastPulledSeq, limit: 100);
       if (changes.isEmpty) break;
       for (final change in changes) {
+        if (change.seq <= lastPulledSeq) {
+          throw RelayProtocolError(
+            'Relay returned seq ${change.seq} at or below $lastPulledSeq',
+          );
+        }
         final result = await applyChangeSet(
           db,
           change.changeSet,

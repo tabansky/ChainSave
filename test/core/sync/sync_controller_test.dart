@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:favourites/core/crypto/key_manager.dart';
 import 'package:favourites/core/db/app_database.dart';
 import 'package:favourites/core/repositories/chat_repository.dart';
 import 'package:favourites/core/repositories/item_repository.dart';
 import 'package:favourites/core/store/app_store.dart';
 import 'package:favourites/core/store/providers.dart';
+import 'package:favourites/core/sync/change_set.dart';
 import 'package:favourites/core/sync/identity.dart';
 import 'package:favourites/core/sync/relay_client.dart';
 import 'package:favourites/core/sync/sync_controller.dart';
@@ -26,6 +29,40 @@ class _TestAppStore extends AppStore {
   Future<void> reload() async => reloads++;
 }
 
+/// Lets a test hold one `heads()` call open so a run stays in flight.
+class _HeadsGate {
+  Completer<void>? block;
+  Completer<void>? entered;
+}
+
+class _GatedRelayClient implements RelayClient {
+  _GatedRelayClient(this.inner, this.gate);
+
+  final RelayClient inner;
+  final _HeadsGate gate;
+
+  @override
+  Future<RelayHead> heads() async {
+    final block = gate.block;
+    if (block != null) {
+      gate.block = null;
+      gate.entered?.complete();
+      await block.future;
+    }
+    return inner.heads();
+  }
+
+  @override
+  Future<int> push(ChangeSet changeSet) => inner.push(changeSet);
+
+  @override
+  Future<List<RelayChange>> pull({required int since, int limit = 100}) =>
+      inner.pull(since: since, limit: limit);
+
+  @override
+  Future<void> ack(int seq) => inner.ack(seq);
+}
+
 void main() {
   late AppDatabase db;
   late MemorySecretStore store;
@@ -33,6 +70,7 @@ void main() {
   late SyncCrypto crypto;
   late FakeRelayServer relay;
   late _TestAppStore appStore;
+  late _HeadsGate headsGate;
   late ProviderContainer container;
 
   setUpAll(() async {
@@ -47,6 +85,7 @@ void main() {
     await relay.start();
     addTearDown(relay.close);
     appStore = _TestAppStore();
+    headsGate = _HeadsGate();
     container = ProviderContainer.test(
       overrides: [
         databaseProvider.overrideWith((ref) async => db),
@@ -56,10 +95,13 @@ void main() {
           (ref) async => HlcClock(deviceId: 'test-device'),
         ),
         relayClientFactoryProvider.overrideWithValue(
-          (baseUrl, identity, crypto) => HttpRelayClient(
-            baseUrl: baseUrl,
-            identity: identity,
-            crypto: crypto,
+          (baseUrl, identity, crypto) => _GatedRelayClient(
+            HttpRelayClient(
+              baseUrl: baseUrl,
+              identity: identity,
+              crypto: crypto,
+            ),
+            headsGate,
           ),
         ),
         appStoreProvider.overrideWith(() => appStore),
@@ -86,20 +128,13 @@ void main() {
     return controller;
   }
 
-  SyncStatusKind kind() =>
-      container.read(syncStatusProvider).requireValue.kind;
+  SyncStatusKind kind() => container.read(syncStatusProvider).requireValue.kind;
 
   test('backoff caps at 60 seconds', () {
-    expect([for (var i = 0; i < 8; i++) syncBackoff(i).inSeconds], [
-      2,
-      4,
-      8,
-      16,
-      32,
-      60,
-      60,
-      60,
-    ]);
+    expect(
+      [for (var i = 0; i < 8; i++) syncBackoff(i).inSeconds],
+      [2, 4, 8, 16, 32, 60, 60, 60],
+    );
   });
 
   test('enable, set relay URL and sync reach synced', () async {
@@ -145,6 +180,50 @@ void main() {
     await db.delete(db.syncDirty).go();
     await controller.setRelayUrl(url);
     expect(await db.select(db.syncDirty).get(), isEmpty);
+  });
+
+  test('changing the relay URL waits for an in-flight run', () async {
+    final controller = await enable();
+    final clock = HlcClock(deviceId: 'seed-device');
+    final chat = await ChatRepository(db, clock).create('Dev');
+    await ItemRepository(db, clock).add(chatId: chat.id, text: 'Note');
+
+    final block = Completer<void>();
+    headsGate
+      ..block = block
+      ..entered = Completer<void>();
+
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await headsGate.entered!.future;
+
+    final relay2 = FakeRelayServer(crypto: crypto);
+    await relay2.start();
+    addTearDown(relay2.close);
+    final identity = await SyncIdentity(
+      db: db,
+      keyManager: keyManager,
+      crypto: crypto,
+    ).load();
+    relay2.registerDevice(
+      identity!.deviceId,
+      crypto.signPublicKey(identity.deviceSignSeed),
+    );
+
+    final changing = controller.setRelayUrl(relay2.baseUri.toString());
+    await pumpEventQueue();
+    block.complete();
+    await changing;
+    await controller.syncNow();
+
+    expect(relay2.changes, hasLength(1));
+    final entities = relay2.changes.single.payload['entities'] as List<Object?>;
+    final everyEntity =
+        (await db.select(db.chats).get()).length +
+        (await db.select(db.items).get()).length +
+        (await db.select(db.attachments).get()).length;
+    expect(entities, hasLength(everyEntity));
+    expect(await db.select(db.syncDirty).get(), isEmpty);
+    expect(kind(), SyncStatusKind.synced);
   });
 
   test('relay failures map to status kinds', () async {

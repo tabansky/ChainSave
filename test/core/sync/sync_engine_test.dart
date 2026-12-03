@@ -45,6 +45,65 @@ class _SpyClient implements RelayClient {
   Future<int> push(ChangeSet changeSet) => inner.push(changeSet);
 }
 
+/// Fails the first ACK, then delegates, recording the sequences it was sent.
+class _FlakyAckClient implements RelayClient {
+  _FlakyAckClient(this.inner);
+
+  final RelayClient inner;
+  final List<int> acks = [];
+  final List<int> pullSince = [];
+  bool _failed = false;
+
+  @override
+  Future<void> ack(int seq) async {
+    acks.add(seq);
+    if (!_failed) {
+      _failed = true;
+      throw RelayProtocolError('ACK failed');
+    }
+    await inner.ack(seq);
+  }
+
+  @override
+  Future<RelayHead> heads() => inner.heads();
+
+  @override
+  Future<List<RelayChange>> pull({required int since, int limit = 100}) {
+    pullSince.add(since);
+    return inner.pull(since: since, limit: limit);
+  }
+
+  @override
+  Future<int> push(ChangeSet changeSet) => inner.push(changeSet);
+}
+
+/// Always returns the same change so the engine sees a non-increasing seq.
+class _RepeatingPullClient implements RelayClient {
+  _RepeatingPullClient(this.changeSet, this.seq);
+
+  final ChangeSet changeSet;
+  final int seq;
+
+  @override
+  Future<void> ack(int seq) async {}
+
+  @override
+  Future<RelayHead> heads() async => RelayHead(
+    seq: seq,
+    stateHash: changeSet.newStateHash,
+    epoch: changeSet.epoch,
+    schemaVersion: changeSet.schemaVersion,
+  );
+
+  @override
+  Future<List<RelayChange>> pull({required int since, int limit = 100}) async =>
+      [RelayChange(seq: seq, changeSet: changeSet)];
+
+  @override
+  Future<int> push(ChangeSet changeSet) async =>
+      throw UnimplementedError('push is not used in this test');
+}
+
 void main() {
   final spaceHashKey = List.generate(32, (i) => i);
   final spaceKey = List.filled(32, 7);
@@ -422,6 +481,62 @@ void main() {
     );
     expect(spy.pulls, 0);
     expect(spy.acks, 0);
+  });
+
+  test('a failed ACK is retried without re-applying the change', () async {
+    await ChatRepository(dbA, clockA).create('Dev');
+    await engineA.runOnce(
+      identity: identityA,
+      relayUrl: relay.baseUri,
+      client: clientA,
+    );
+
+    final client = _FlakyAckClient(clientB);
+    await expectLater(
+      engineB.runOnce(
+        identity: identityB,
+        relayUrl: relay.baseUri,
+        client: client,
+      ),
+      throwsA(isA<RelayProtocolError>()),
+    );
+
+    var row = await cursor(dbB, relay.baseUri);
+    expect(row.lastPulledSeq, 1);
+    expect(row.lastAckSeq, 0);
+    expect(await dbB.select(dbB.chats).get(), hasLength(1));
+
+    await engineB.runOnce(
+      identity: identityB,
+      relayUrl: relay.baseUri,
+      client: client,
+    );
+
+    row = await cursor(dbB, relay.baseUri);
+    expect(row.lastPulledSeq, 1);
+    expect(row.lastAckSeq, 1);
+    expect(client.acks, [1, 1]);
+    expect(client.pullSince, [0, 1]);
+    expect(await dbB.select(dbB.chats).get(), hasLength(1));
+  });
+
+  test('a non-increasing pull sequence is rejected', () async {
+    await ChatRepository(dbA, clockA).create('Dev');
+    await engineA.runOnce(
+      identity: identityA,
+      relayUrl: relay.baseUri,
+      client: clientA,
+    );
+    final changeSet = ChangeSet.fromJson(relay.changes.single.payload);
+
+    await expectLater(
+      engineB.runOnce(
+        identity: identityB,
+        relayUrl: relay.baseUri,
+        client: _RepeatingPullClient(changeSet, 1),
+      ),
+      throwsA(isA<RelayProtocolError>()),
+    );
   });
 
   test('a remote future HLC advances the local clock', () async {

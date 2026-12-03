@@ -13,8 +13,11 @@ import 'relay_client.dart';
 import 'sync_crypto.dart';
 import 'sync_engine.dart';
 
-typedef RelayClientFactory =
-    RelayClient Function(Uri baseUrl, IdentityState identity, SyncCrypto crypto);
+typedef RelayClientFactory = RelayClient Function(
+  Uri baseUrl,
+  IdentityState identity,
+  SyncCrypto crypto,
+);
 
 enum SyncStatusKind {
   localOnly,
@@ -76,6 +79,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
 
   Future<void>? _active;
   bool _rerun = false;
+  bool _changingRelayUrl = false;
   int _failures = 0;
 
   @override
@@ -134,19 +138,34 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   /// Persists a new relay URL and queues every entity for the new relay.
   Future<void> setRelayUrl(String normalizedUrl) async {
     await future;
-    final stored = await _readRelayUrl();
-    if (stored == normalizedUrl) return;
-    if (_identity != null) await _identityRepository.markAllDirty();
-    await (_db.update(
-      _db.spaceConfigs,
-    )..where((table) => table.id.equals(1))).write(
-      SpaceConfigsCompanion(primaryRelayUrl: Value(normalizedUrl)),
-    );
-    _relayUrl = normalizedUrl;
-    _lastSyncedAt = await _readLastSeen(normalizedUrl);
-    _set(
-      _identity == null ? SyncStatusKind.localOnly : SyncStatusKind.syncing,
-    );
+    _changingRelayUrl = true;
+    try {
+      // Stop retries and wait out the in-flight run so it cannot consume the
+      // queue this change is about to mark dirty.
+      _debounce?.cancel();
+      _debounce = null;
+      _backoff?.cancel();
+      _backoff = null;
+      final active = _active;
+      if (active != null) await active;
+
+      final stored = await _readRelayUrl();
+      if (stored != normalizedUrl) {
+        if (_identity != null) await _identityRepository.markAllDirty();
+        await (_db.update(
+          _db.spaceConfigs,
+        )..where((table) => table.id.equals(1))).write(
+          SpaceConfigsCompanion(primaryRelayUrl: Value(normalizedUrl)),
+        );
+        _relayUrl = normalizedUrl;
+        _lastSyncedAt = await _readLastSeen(normalizedUrl);
+        _set(
+          _identity == null ? SyncStatusKind.localOnly : SyncStatusKind.syncing,
+        );
+      }
+    } finally {
+      _changingRelayUrl = false;
+    }
     _scheduleRun();
   }
 
@@ -161,12 +180,14 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   }
 
   Future<void> _run() async {
+    if (_changingRelayUrl) return;
     while (true) {
       final active = _active;
       if (active == null) break;
       _rerun = true;
       await active;
     }
+    if (_changingRelayUrl) return;
     final run = _runLoop();
     _active = run;
     try {
@@ -190,22 +211,22 @@ class SyncController extends AsyncNotifier<SyncStatus> {
       _set(SyncStatusKind.localOnly);
       return;
     }
-    final url = await _readRelayUrl();
-    if (!ref.mounted) return;
-    _relayUrl = url;
-    if (url == null) {
-      _set(SyncStatusKind.relayUrlRequired);
-      return;
-    }
-    final relayUrl = Uri.parse(url);
-    _set(SyncStatusKind.syncing);
     try {
+      final url = await _readRelayUrl();
+      if (!ref.mounted) return;
+      _relayUrl = url;
+      if (url == null) {
+        _set(SyncStatusKind.relayUrlRequired);
+        return;
+      }
+      final relayUrl = Uri.parse(url);
+      _set(SyncStatusKind.syncing);
       final client = _clientFactory(relayUrl, identity, _crypto);
-      await SyncEngine(db: _db, crypto: _crypto, clock: _clock).runOnce(
-        identity: identity,
-        relayUrl: relayUrl,
-        client: client,
-      );
+      await SyncEngine(
+        db: _db,
+        crypto: _crypto,
+        clock: _clock,
+      ).runOnce(identity: identity, relayUrl: relayUrl, client: client);
       if (!ref.mounted) return;
       _failures = 0;
       _lastSyncedAt = DateTime.now();
@@ -271,6 +292,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   }
 
   void _scheduleRun([Duration delay = Duration.zero]) {
+    if (_changingRelayUrl) return;
     _debounce?.cancel();
     _debounce = Timer(delay, () {
       _debounce = null;
@@ -279,6 +301,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   }
 
   void _scheduleBackoff() {
+    if (_changingRelayUrl) return;
     final delay = syncBackoff(_failures);
     _failures++;
     _backoff?.cancel();
