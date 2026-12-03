@@ -6,6 +6,7 @@ import '../../core/settings/app_settings.dart';
 import '../../core/settings/settings_controller.dart';
 import '../../core/store/providers.dart';
 import '../../shared/utils/time.dart';
+import 'sync_section.dart';
 
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
@@ -97,6 +98,8 @@ class SettingsScreen extends ConsumerWidget {
                     onChanged: (enabled) =>
                         save(() => controller.setLinkPreviews(enabled)),
                   ),
+                  const SizedBox(height: 24),
+                  const SyncSection(),
                   const SizedBox(height: 24),
                   sectionTitle(s.storage),
                   ListTile(
