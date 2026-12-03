@@ -22,8 +22,22 @@ export 'snapshot_apply.dart'
 const _format = 'psm/v1/snapshot';
 const _snapshotContext = 'psmsnap1';
 const _chunkBytes = 1024 * 1024;
-const _digestBytes = 32;
 const _maxDecompressedBytes = 512 * 1024 * 1024;
+
+/// Framed, encrypted snapshot plus the values the pairing finalize call needs.
+class EncodedSnapshot {
+  const EncodedSnapshot({
+    required this.bytes,
+    required this.chunkCount,
+    required this.plaintextDigest,
+  });
+
+  final Uint8List bytes;
+  final int chunkCount;
+
+  /// Lowercase hex SHA-256 of the gzipped plaintext.
+  final String plaintextDigest;
+}
 
 class SnapshotCodec {
   SnapshotCodec(this.crypto);
@@ -58,7 +72,7 @@ class SnapshotCodec {
     );
   });
 
-  Uint8List encode(
+  EncodedSnapshot encode(
     SnapshotArchive archive, {
     required List<int> sessionKey,
     required String pairingId,
@@ -77,27 +91,25 @@ class SnapshotCodec {
         ],
       }),
     );
-    final compressed = gzip.encode(plaintext);
-    final blob = Uint8List(_digestBytes + compressed.length)
-      ..setRange(0, _digestBytes, sha256.convert(compressed).bytes)
-      ..setRange(_digestBytes, _digestBytes + compressed.length, compressed);
+    final compressed = Uint8List.fromList(gzip.encode(plaintext));
+    final digest = sha256.convert(compressed).toString();
 
     final chunkKey = crypto.deriveSubkey(
       masterKey: sessionKey,
       context: _snapshotContext,
     );
-    final count = (blob.length + _chunkBytes - 1) ~/ _chunkBytes;
+    final count = (compressed.length + _chunkBytes - 1) ~/ _chunkBytes;
     final out = BytesBuilder();
     final header = ByteData(4)..setUint32(0, count, Endian.big);
     out.add(header.buffer.asUint8List());
     for (var index = 0; index < count; index++) {
       final start = index * _chunkBytes;
-      final end = start + _chunkBytes > blob.length
-          ? blob.length
+      final end = start + _chunkBytes > compressed.length
+          ? compressed.length
           : start + _chunkBytes;
       final sealed = crypto.seal(
         key: chunkKey,
-        plaintext: Uint8List.sublistView(blob, start, end),
+        plaintext: Uint8List.sublistView(compressed, start, end),
         domain: _chunkDomain(pairingId, index, count),
       );
       final length = ByteData(4)..setUint32(0, sealed.length, Endian.big);
@@ -105,7 +117,11 @@ class SnapshotCodec {
         ..add(length.buffer.asUint8List())
         ..add(sealed);
     }
-    return out.toBytes();
+    return EncodedSnapshot(
+      bytes: out.toBytes(),
+      chunkCount: count,
+      plaintextDigest: digest,
+    );
   }
 
   SnapshotArchive decode(
@@ -115,6 +131,7 @@ class SnapshotCodec {
     required List<int> spaceHashKey,
     required int expectedSeq,
     required int expectedEpoch,
+    required String expectedPlaintextDigest,
   }) {
     try {
       return _decode(
@@ -124,6 +141,7 @@ class SnapshotCodec {
         spaceHashKey: spaceHashKey,
         expectedSeq: expectedSeq,
         expectedEpoch: expectedEpoch,
+        expectedPlaintextDigest: expectedPlaintextDigest,
       );
     } on SnapshotException {
       rethrow;
@@ -157,6 +175,7 @@ class SnapshotCodec {
     required List<int> spaceHashKey,
     required int expectedSeq,
     required int expectedEpoch,
+    required String expectedPlaintextDigest,
   }) {
     if (bytes.length < 4) {
       throw SnapshotException('Snapshot is truncated');
@@ -195,17 +214,12 @@ class SnapshotCodec {
     }
 
     final blob = _concat(chunks);
-    if (blob.length < _digestBytes) {
-      throw SnapshotException('Snapshot digest is missing');
-    }
-    final expectedDigest = Uint8List.sublistView(blob, 0, _digestBytes);
-    final compressed = Uint8List.sublistView(blob, _digestBytes);
-    final actualDigest = sha256.convert(compressed).bytes;
-    if (!_sameBytes(expectedDigest, actualDigest)) {
+    final actualDigest = sha256.convert(blob).toString();
+    if (actualDigest != expectedPlaintextDigest.toLowerCase()) {
       throw SnapshotException('Snapshot digest does not match');
     }
 
-    final decoded = jsonDecode(utf8.decode(_gunzipLimited(compressed)));
+    final decoded = jsonDecode(utf8.decode(_gunzipLimited(blob)));
     if (decoded is! Map) {
       throw SnapshotException('Snapshot JSON is not an object');
     }
@@ -390,14 +404,6 @@ List<int> _gunzipLimited(List<int> compressed) {
     ..add(compressed)
     ..close();
   return sink.bytes;
-}
-
-bool _sameBytes(List<int> a, List<int> b) {
-  if (a.length != b.length) return false;
-  for (var i = 0; i < a.length; i++) {
-    if (a[i] != b[i]) return false;
-  }
-  return true;
 }
 
 class _LimitedByteSink implements Sink<List<int>> {

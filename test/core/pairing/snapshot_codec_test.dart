@@ -1,16 +1,13 @@
-import 'dart:convert';
-import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:chainsave/core/pairing/snapshot_codec.dart';
 import 'package:chainsave/core/repositories/chat_repository.dart';
 import 'package:chainsave/core/repositories/item_repository.dart';
 import 'package:chainsave/core/storage/stored_blob.dart';
-import 'package:chainsave/core/sync/canonical_json.dart';
 import 'package:chainsave/core/sync/identity.dart';
 import 'package:chainsave/core/sync/sync_crypto.dart';
 import 'package:chainsave/core/time/hlc.dart';
-import 'package:crypto/crypto.dart' as sha;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 
@@ -61,37 +58,20 @@ void main() {
     return SnapshotCodec(crypto).export(db, identity: identity, seq: 3);
   }
 
-  Uint8List frame(List<int> blob, {required String pairingId}) {
-    const chunkSize = 1024 * 1024;
-    final chunks = [
-      for (var offset = 0; offset < blob.length; offset += chunkSize)
-        blob.sublist(
-          offset,
-          offset + chunkSize > blob.length ? blob.length : offset + chunkSize,
-        ),
-    ];
-    final chunkKey = crypto.deriveSubkey(
-      masterKey: sessionKey,
-      context: 'psmsnap1',
-    );
-    final sealed = [
-      for (var i = 0; i < chunks.length; i++)
-        crypto.seal(
-          key: chunkKey,
-          plaintext: chunks[i],
-          domain: 'psm/v1/snapshot-chunk\n$pairingId\n$i\n${chunks.length}',
-        ),
-    ];
-    final out = BytesBuilder();
-    final header = ByteData(4)..setUint32(0, sealed.length, Endian.big);
-    out.add(header.buffer.asUint8List());
-    for (final chunk in sealed) {
-      final length = ByteData(4)..setUint32(0, chunk.length, Endian.big);
-      out
-        ..add(length.buffer.asUint8List())
-        ..add(chunk);
+  Future<SnapshotArchive> seedLargeArchive() async {
+    final db = await createTestDatabase();
+    final clock = HlcClock(deviceId: identity.deviceId);
+    final chat = await ChatRepository(db, clock).create('Large');
+    final random = Random(42);
+    final text = StringBuffer();
+    for (var i = 0; i < 3 * 1024 * 1024; i++) {
+      text.writeCharCode(33 + random.nextInt(94));
     }
-    return out.toBytes();
+    await ItemRepository(
+      db,
+      clock,
+    ).add(chatId: chat.id, text: text.toString(), tags: ['large']);
+    return SnapshotCodec(crypto).export(db, identity: identity, seq: 7);
   }
 
   test('export encodes and decodes with the same manifest hash', () async {
@@ -104,18 +84,21 @@ void main() {
     expect(archive.entities.any((e) => e.type == 'chat'), isTrue);
     expect(archive.entities.any((e) => e.type == 'item'), isTrue);
 
-    final bytes = codec.encode(
+    final encoded = codec.encode(
       archive,
       sessionKey: sessionKey,
       pairingId: 'p1',
     );
+    expect(encoded.chunkCount, 1);
+    expect(encoded.plaintextDigest, matches(RegExp(r'^[0-9a-f]{64}$')));
     final decoded = codec.decode(
-      bytes,
+      encoded.bytes,
       sessionKey: sessionKey,
       pairingId: 'p1',
       spaceHashKey: identity.spaceHashKey,
       expectedSeq: 3,
       expectedEpoch: 0,
+      expectedPlaintextDigest: encoded.plaintextDigest,
     );
 
     expect(decoded.spaceId, archive.spaceId);
@@ -132,6 +115,39 @@ void main() {
       expect(decoded.entities[i].id, archive.entities[i].id);
       expect(decoded.entities[i].payload, archive.entities[i].payload);
     }
+  });
+
+  test('multiple 1 MiB chunks round-trip including the last chunk', () async {
+    final archive = await seedLargeArchive();
+    final codec = SnapshotCodec(crypto);
+
+    final encoded = codec.encode(
+      archive,
+      sessionKey: sessionKey,
+      pairingId: 'p1',
+    );
+    expect(encoded.chunkCount, greaterThan(1));
+    expect(encoded.plaintextDigest, matches(RegExp(r'^[0-9a-f]{64}$')));
+
+    final decoded = codec.decode(
+      encoded.bytes,
+      sessionKey: sessionKey,
+      pairingId: 'p1',
+      spaceHashKey: identity.spaceHashKey,
+      expectedSeq: 7,
+      expectedEpoch: 0,
+      expectedPlaintextDigest: encoded.plaintextDigest,
+    );
+
+    expect(
+      decoded.manifest.stateHash(identity.spaceHashKey),
+      archive.manifest.stateHash(identity.spaceHashKey),
+    );
+    expect(decoded.entities.length, archive.entities.length);
+    final archiveItem = archive.entities.singleWhere((e) => e.type == 'item');
+    final decodedItem = decoded.entities.singleWhere((e) => e.type == 'item');
+    expect(decodedItem.payload, archiveItem.payload);
+    expect((decodedItem.payload['text'] as String).length, 3 * 1024 * 1024);
   });
 
   test('export includes tombstones and keeps entities sorted', () async {
@@ -157,13 +173,14 @@ void main() {
     () async {
       final archive = await seedArchive();
       final codec = SnapshotCodec(crypto);
-      final bytes = codec.encode(
+      final encoded = codec.encode(
         archive,
         sessionKey: sessionKey,
         pairingId: 'p1',
       );
+      final digest = encoded.plaintextDigest;
 
-      final tampered = Uint8List.fromList(bytes);
+      final tampered = Uint8List.fromList(encoded.bytes);
       tampered[0] ^= 1;
       expect(
         () => codec.decode(
@@ -173,30 +190,33 @@ void main() {
           spaceHashKey: identity.spaceHashKey,
           expectedSeq: 3,
           expectedEpoch: 0,
+          expectedPlaintextDigest: digest,
         ),
         throwsA(isA<SnapshotException>()),
       );
 
       expect(
         () => codec.decode(
-          bytes,
+          encoded.bytes,
           sessionKey: sessionKey,
           pairingId: 'p1',
           spaceHashKey: identity.spaceHashKey,
           expectedSeq: 4,
           expectedEpoch: 0,
+          expectedPlaintextDigest: digest,
         ),
         throwsA(isA<SnapshotException>()),
       );
 
       expect(
         () => codec.decode(
-          bytes,
+          encoded.bytes,
           sessionKey: sessionKey,
           pairingId: 'p1',
           spaceHashKey: identity.spaceHashKey,
           expectedSeq: 3,
           expectedEpoch: 1,
+          expectedPlaintextDigest: digest,
         ),
         throwsA(isA<SnapshotException>()),
       );
@@ -204,55 +224,42 @@ void main() {
       final wrongKey = List<int>.filled(32, 9);
       expect(
         () => codec.decode(
-          bytes,
+          encoded.bytes,
           sessionKey: wrongKey,
           pairingId: 'p1',
           spaceHashKey: identity.spaceHashKey,
           expectedSeq: 3,
           expectedEpoch: 0,
+          expectedPlaintextDigest: digest,
         ),
         throwsA(isA<SnapshotException>()),
       );
 
       expect(
         () => codec.decode(
-          bytes,
+          encoded.bytes,
           sessionKey: sessionKey,
           pairingId: 'p1',
           spaceHashKey: List<int>.filled(32, 9),
           expectedSeq: 3,
           expectedEpoch: 0,
+          expectedPlaintextDigest: digest,
         ),
         throwsA(isA<SnapshotException>()),
       );
 
-      final canonical = canonicalJson({
-        'format': 'psm/v1/snapshot',
-        'spaceId': archive.spaceId,
-        'epoch': archive.epoch,
-        'schemaVersion': archive.schemaVersion,
-        'seq': archive.seq,
-        'manifest': archive.manifest.state,
-        'entities': [
-          for (final entity in archive.entities)
-            {'type': entity.type, 'id': entity.id, 'payload': entity.payload},
-        ],
-      });
-      final compressed = gzip.encode(utf8.encode(canonical));
-      final wrongDigest = sha.sha256.convert(compressed).bytes.toList();
-      wrongDigest[0] ^= 1;
-      final digestBytes = frame([
-        ...wrongDigest,
-        ...compressed,
-      ], pairingId: 'p1');
+      final wrongDigest =
+          '${digest.substring(0, 63)}'
+          '${digest.endsWith('0') ? '1' : '0'}';
       expect(
         () => codec.decode(
-          digestBytes,
+          encoded.bytes,
           sessionKey: sessionKey,
           pairingId: 'p1',
           spaceHashKey: identity.spaceHashKey,
           expectedSeq: 3,
           expectedEpoch: 0,
+          expectedPlaintextDigest: wrongDigest,
         ),
         throwsA(isA<SnapshotException>()),
       );
