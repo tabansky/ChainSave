@@ -13,11 +13,19 @@ import '../platform/url_opener.dart';
 import '../preview/link_preview.dart';
 import '../settings/storage_limits.dart';
 import '../storage/blob_store.dart';
+import '../pairing/pairing_client.dart';
+import '../pairing/pairing_controller.dart';
+import '../pairing/pairing_crypto.dart';
+import '../pairing/pairing_state.dart';
+import '../pairing/snapshot_codec.dart';
+import '../store/app_store.dart';
 import '../sync/control_plane_client.dart';
+import '../sync/identity.dart';
 import '../sync/relay_client.dart';
 import '../sync/signed_http.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_crypto.dart';
+import '../sync/sync_engine.dart';
 import '../time/hlc.dart';
 import '../time/hlc_store.dart';
 
@@ -87,19 +95,66 @@ final syncCryptoProvider = FutureProvider<SyncCrypto>((ref) async {
 });
 
 final relayClientFactoryProvider = Provider<RelayClientFactory>(
-  (_) => (baseUrl, identity, crypto) => HttpRelayClient(
-    baseUrl: baseUrl,
-    identity: identity,
-    crypto: crypto,
-  ),
+  (_) =>
+      (baseUrl, identity, crypto) =>
+          HttpRelayClient(baseUrl: baseUrl, identity: identity, crypto: crypto),
 );
 
 final controlPlaneClientFactoryProvider = Provider<ControlPlaneClientFactory>(
-  (_) => (baseUrl, identity, crypto) => ControlPlaneClient(
-    http: SignedHttp(baseUrl: baseUrl, identity: identity, crypto: crypto),
-    identity: identity,
-  ),
+  (_) =>
+      (baseUrl, identity, crypto) => ControlPlaneClient(
+        http: SignedHttp(baseUrl: baseUrl, identity: identity, crypto: crypto),
+        identity: identity,
+      ),
 );
 
-final syncStatusProvider =
-    AsyncNotifierProvider<SyncController, SyncStatus>(SyncController.new);
+final pairingClientFactoryProvider = FutureProvider<PairingClientFactory>((
+  ref,
+) async {
+  final crypto = await ref.watch(syncCryptoProvider.future);
+  return (baseUrl, identity) => HttpPairingClient(
+    http: SignedHttp(baseUrl: baseUrl, identity: identity, crypto: crypto),
+  );
+});
+
+final pairingCryptoProvider = FutureProvider<PairingCrypto>(
+  (ref) async => PairingCrypto(await ref.watch(syncCryptoProvider.future)),
+);
+
+final snapshotCodecProvider = FutureProvider<SnapshotCodec>(
+  (ref) async => SnapshotCodec(await ref.watch(syncCryptoProvider.future)),
+);
+
+final pairingControllerProvider = FutureProvider.autoDispose
+    .family<PairingController, PairingRole>((ref, role) async {
+      final db = await ref.watch(databaseProvider.future);
+      final keyManager = ref.watch(keyManagerProvider);
+      final crypto = await ref.watch(syncCryptoProvider.future);
+      final clock = await ref.watch(hlcClockProvider.future);
+      return PairingController(
+        role: role,
+        db: db,
+        keyManager: keyManager,
+        identityRepository: SyncIdentity(
+          db: db,
+          keyManager: keyManager,
+          crypto: crypto,
+        ),
+        pairingClientFactory: await ref.watch(
+          pairingClientFactoryProvider.future,
+        ),
+        pairingCrypto: await ref.watch(pairingCryptoProvider.future),
+        crypto: crypto,
+        snapshotCodec: await ref.watch(snapshotCodecProvider.future),
+        syncEngine: SyncEngine(db: db, crypto: crypto, clock: clock),
+        syncController: ref.watch(syncStatusProvider.notifier),
+        controlPlaneFactory: ref.watch(controlPlaneClientFactoryProvider),
+        relayClientFactory: ref.watch(relayClientFactoryProvider),
+        sweepOrphanBlobs: () =>
+            ref.read(appStoreProvider.notifier).gcBlobs(sweepOrphanFiles: true),
+      );
+    });
+
+final syncStatusProvider = AsyncNotifierProvider<SyncController, SyncStatus>(
+  SyncController.new,
+);
