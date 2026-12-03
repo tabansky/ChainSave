@@ -58,8 +58,9 @@ Implemented today:
 - **Settings that persist.** Theme (system/light/dark), language (English,
   Russian, Romanian), link-preview toggle, and storage usage.
 - **Experimental sync.** Encrypted, signed change sets; a relay client with
-  push/pull/ACK; sync status in Settings and the sidebar. A self-hosted relay
-  and a manually entered URL are required today.
+  push/pull/ACK; sync status in Settings and the sidebar. A self-hosted server
+  and a manually entered URL are required today. Devices pair with a one-time
+  code and a short SAS.
 - **Desktop-shaped UI.** Responsive chat list and chat view, resizable sidebar
   on wide windows, light and dark themes.
 
@@ -72,7 +73,7 @@ core is usable; sync and mobile integrations are still being built.
 - [x] Encrypted file attachments and storage limits
 - [x] Link previews, settings, English/Russian/Romanian UI
 - [x] Sync primitives, encrypted change sets, relay client, sync status
-- [ ] Device pairing, roster, snapshot bootstrap
+- [x] Device pairing, roster, snapshot bootstrap
 - [ ] System share sheet on Android and iOS
 - [ ] Drag & drop and clipboard file paste on desktop
 - [ ] Blob sync, pin/LRU eviction, peer fetch
@@ -102,6 +103,9 @@ want to help with a specific slice.
   plain config file.
 - **Content-blind sync.** The relay stores encrypted changes and delivery
   state. It does not receive item text, chat names, tags, or file contents.
+- **Code + SAS pairing.** A new device joins with a one-time code, and both
+  devices show the same short code (SAS) for confirmation. The server relays an
+  encrypted snapshot but never sees plaintext or keys.
 - **Sync is optional.** You can use ChainSave without an account or a server.
 - **Sync is not backup.** A separate encrypted backup/restore flow is planned.
 - **Link previews are a direct request.** When enabled, your device fetches the
@@ -142,6 +146,37 @@ flutter build apk --release
 The encrypted SQLite build hook downloads a verified SQLite3 Multiple Ciphers
 binary through `sqlite3`'s native hook; no system SQLite build is required.
 
+### Sync server and pairing
+
+Sync is optional, but a self-hosted server is required to use it. The Rust
+server lives in `backend/` and needs Rust `1.100.1` and PostgreSQL 17:
+
+```bash
+cd backend
+docker compose up -d db
+export DATABASE_URL=postgres://chainsave:chainsave@localhost:5432/chainsave
+RUSTUP_TOOLCHAIN=1.100.1 cargo run
+```
+
+In ChainSave, open Settings → Sync, set the **Server URL** (for example
+`http://127.0.0.1:8080`; plain `http` is accepted only for loopback addresses),
+and enable sync. The first device registers itself with the server.
+
+To add a second device:
+
+1. On the new device, open Settings → Sync → **Join a space**, enter the
+   server URL, and start pairing. Note the one-time code it shows.
+2. On the existing device, open Settings → Sync → **Add device**, enter that
+   code, and connect.
+3. Compare the short SAS shown on both devices and confirm it on each. The new
+   device downloads the encrypted snapshot and replaces its local sync state.
+
+Joining replaces local data, so the join screen warns before starting. The
+snapshot carries chat, item, tag, and attachment **metadata**, but not
+attachment bytes. Files attached to existing items are listed on the new device
+and become available only after blob sync (not implemented yet). Newly added
+items after pairing sync normally.
+
 ## Repository layout
 
 ```text
@@ -152,7 +187,7 @@ lib/
   shared/     Shared widgets and utilities
 test/         Unit and widget tests
 integration_test/
-backend/      Rust relay service (early placeholder)
+backend/      Rust relay, control plane, and pairing service
 ```
 
 ## Contributing
