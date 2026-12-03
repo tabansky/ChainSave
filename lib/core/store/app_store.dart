@@ -85,6 +85,9 @@ class AppStore extends AsyncNotifier<AppState> {
 
   Future<void> _refresh() async => state = AsyncData(await _load());
 
+  /// Reloads the app state after the sync engine applies remote changes.
+  Future<void> reload() => _refresh();
+
   Future<Chat> createChat(String name) async {
     final chat = await _chats.create(name);
     await _refresh();

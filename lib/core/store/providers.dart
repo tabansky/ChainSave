@@ -13,6 +13,9 @@ import '../platform/url_opener.dart';
 import '../preview/link_preview.dart';
 import '../settings/storage_limits.dart';
 import '../storage/blob_store.dart';
+import '../sync/relay_client.dart';
+import '../sync/sync_controller.dart';
+import '../sync/sync_crypto.dart';
 import '../time/hlc.dart';
 import '../time/hlc_store.dart';
 
@@ -75,3 +78,19 @@ final linkPreviewServiceProvider = Provider<LinkPreviewService>(
 );
 
 final urlOpenerProvider = Provider<UrlOpener>((_) => OsUrlOpener());
+
+final syncCryptoProvider = FutureProvider<SyncCrypto>((ref) async {
+  final sodium = await SodiumInit.init();
+  return SyncCrypto(sodium);
+});
+
+final relayClientFactoryProvider = Provider<RelayClientFactory>(
+  (_) => (baseUrl, identity, crypto) => HttpRelayClient(
+    baseUrl: baseUrl,
+    identity: identity,
+    crypto: crypto,
+  ),
+);
+
+final syncStatusProvider =
+    AsyncNotifierProvider<SyncController, SyncStatus>(SyncController.new);
