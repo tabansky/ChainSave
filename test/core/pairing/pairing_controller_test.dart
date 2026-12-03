@@ -14,6 +14,7 @@ import 'package:chainsave/core/repositories/chat_repository.dart';
 import 'package:chainsave/core/repositories/item_repository.dart';
 import 'package:chainsave/core/store/app_store.dart';
 import 'package:chainsave/core/store/providers.dart';
+import 'package:chainsave/core/sync/change_set.dart';
 import 'package:chainsave/core/sync/control_plane_client.dart';
 import 'package:chainsave/core/sync/identity.dart';
 import 'package:chainsave/core/sync/manifest.dart';
@@ -31,8 +32,13 @@ import '../../helpers/test_database.dart';
 import '../../support/fake_relay_server.dart';
 
 class _TestAppStore extends AppStore {
+  int reloads = 0;
+
   @override
   Future<AppState> build() async => const AppState(chats: [], items: {});
+
+  @override
+  Future<void> reload() async => reloads++;
 }
 
 class _NoopControlPlaneClient extends ControlPlaneClient {
@@ -76,6 +82,49 @@ class _FakeControlPlaneClient extends ControlPlaneClient {
     if (envelope == null) throw BackendNotFound('Envelope is missing');
     return Uint8List.fromList(envelope);
   }
+
+  @override
+  Future<void> ensureOwnerRegistration({
+    required String spaceId,
+    required List<int> ownerSignPub,
+    required DeviceCert cert,
+    required List<int> envelope,
+    required List<int> recoveryBundle,
+  }) async {}
+}
+
+/// Lets a test hold one `heads()` call open so a run stays in flight.
+class _HeadsGate {
+  Completer<void>? block;
+  Completer<void>? entered;
+}
+
+class _GatedRelayClient implements RelayClient {
+  _GatedRelayClient(this.inner, this.gate);
+
+  final RelayClient inner;
+  final _HeadsGate gate;
+
+  @override
+  Future<RelayHead> heads() async {
+    final block = gate.block;
+    if (block != null) {
+      gate.block = null;
+      gate.entered?.complete();
+      await block.future;
+    }
+    return inner.heads();
+  }
+
+  @override
+  Future<int> push(ChangeSet changeSet) => inner.push(changeSet);
+
+  @override
+  Future<List<RelayChange>> pull({required int since, int limit = 100}) =>
+      inner.pull(since: since, limit: limit);
+
+  @override
+  Future<void> ack(int seq) => inner.ack(seq);
 }
 
 class _FakeSession {
@@ -375,11 +424,15 @@ class _TargetFixture {
     required this.controller,
     required this.identityRepository,
     required this.db,
+    required this.sync,
+    required this.appStore,
   });
 
   final PairingController controller;
   final SyncIdentity identityRepository;
   final AppDatabase db;
+  final SyncController sync;
+  final _TestAppStore appStore;
 }
 
 Future<PairingController> _controller({
@@ -394,6 +447,7 @@ Future<PairingController> _controller({
   required ControlPlaneClientFactory controlPlaneFactory,
   required RelayClientFactory relayClientFactory,
   Future<void> Function()? sweepOrphanBlobs,
+  Future<void> Function()? reloadAppStore,
 }) async => PairingController(
   role: role,
   db: db,
@@ -409,6 +463,7 @@ Future<PairingController> _controller({
   relayClientFactory: relayClientFactory,
   pollInterval: const Duration(milliseconds: 2),
   sweepOrphanBlobs: sweepOrphanBlobs,
+  reloadAppStore: reloadAppStore,
 );
 
 Future<({_SourceFixture fixture, _FakeBackend backend, FakeRelayServer relay})>
@@ -520,6 +575,8 @@ Future<_TargetFixture> _target(
   SyncCrypto crypto,
   _FakeBackend backend, {
   Future<void> Function()? sweepOrphanBlobs,
+  bool withExistingIdentity = false,
+  RelayClientFactory? relayClientFactory,
 }) async {
   final db = await createTestDatabase();
   final keyManager = KeyManager(store: MemorySecretStore());
@@ -528,6 +585,7 @@ Future<_TargetFixture> _target(
     keyManager: keyManager,
     crypto: crypto,
   );
+  final appStore = _TestAppStore();
   final container = ProviderContainer.test(
     overrides: [
       databaseProvider.overrideWith((ref) async => db),
@@ -537,11 +595,12 @@ Future<_TargetFixture> _target(
         (ref) async => HlcClock(deviceId: await keyManager.deviceId()),
       ),
       relayClientFactoryProvider.overrideWithValue(
-        (baseUrl, identity, crypto) => HttpRelayClient(
-          baseUrl: baseUrl,
-          identity: identity,
-          crypto: crypto,
-        ),
+        relayClientFactory ??
+            (baseUrl, identity, crypto) => HttpRelayClient(
+              baseUrl: baseUrl,
+              identity: identity,
+              crypto: crypto,
+            ),
       ),
       controlPlaneClientFactoryProvider.overrideWithValue(
         (baseUrl, identity, crypto) => _FakeControlPlaneClient(
@@ -554,13 +613,17 @@ Future<_TargetFixture> _target(
           backend: backend,
         ),
       ),
-      appStoreProvider.overrideWith(() => _TestAppStore()),
+      appStoreProvider.overrideWith(() => appStore),
     ],
   );
   addTearDown(container.dispose);
   await container.read(syncStatusProvider.future);
   final sync = container.read(syncStatusProvider.notifier);
   final clock = await container.read(hlcClockProvider.future);
+  if (withExistingIdentity) {
+    await sync.beginEnable();
+    await sync.confirmEnable();
+  }
 
   final controller = await _controller(
     role: PairingRole.target,
@@ -578,12 +641,15 @@ Future<_TargetFixture> _target(
     ),
     relayClientFactory: container.read(relayClientFactoryProvider),
     sweepOrphanBlobs: sweepOrphanBlobs,
+    reloadAppStore: appStore.reload,
   );
 
   return _TargetFixture(
     controller: controller,
     identityRepository: identityRepository,
     db: db,
+    sync: sync,
+    appStore: appStore,
   );
 }
 
@@ -660,6 +726,70 @@ void main() {
 
     final chats = await target.db.select(target.db.chats).get();
     expect(chats.map((chat) => chat.name), contains('Dev'));
+    expect(target.appStore.reloads, greaterThan(0));
+  });
+
+  test('target pauses an existing run before replacing local state', () async {
+    final source = await _source();
+    final targetRelay = FakeRelayServer(crypto: crypto);
+    await targetRelay.start();
+    addTearDown(targetRelay.close);
+    final gate = _HeadsGate();
+    final target = await _target(
+      crypto,
+      source.backend,
+      withExistingIdentity: true,
+      relayClientFactory: (baseUrl, identity, crypto) => _GatedRelayClient(
+        HttpRelayClient(
+          baseUrl: baseUrl,
+          identity: identity,
+          crypto: crypto,
+        ),
+        gate,
+      ),
+    );
+    addTearDown(source.fixture.controller.cancel);
+    addTearDown(target.controller.cancel);
+
+    final targetIdentity = (await target.identityRepository.load())!;
+    targetRelay.registerDevice(
+      targetIdentity.deviceId,
+      crypto.signPublicKey(targetIdentity.deviceSignSeed),
+    );
+
+    final block = Completer<void>();
+    gate
+      ..block = block
+      ..entered = Completer<void>();
+    await target.sync.setRelayUrl(targetRelay.baseUri.toString());
+    await gate.entered!.future;
+
+    final code = await target.controller.startTarget(
+      serverUrl: source.relay.baseUri.toString(),
+    );
+    await source.fixture.controller.startSource(
+      serverUrl: source.relay.baseUri.toString(),
+      code: code,
+    );
+    await _waitForSas(source.fixture, target);
+    await source.fixture.controller.confirmSas();
+    await target.controller.confirmSas();
+    await _waitFor(
+      () => target.controller.state.phase == PairingPhase.applying,
+      label: 'the target to reach apply',
+    );
+
+    // The source chat must not exist while the old run is still in flight.
+    final before = await target.db.select(target.db.chats).get();
+    expect(before.map((chat) => chat.name), isNot(contains('Dev')));
+    expect(target.controller.state.phase, PairingPhase.applying);
+
+    block.complete();
+    await _pumpToComplete(source.fixture, target);
+
+    final after = await target.db.select(target.db.chats).get();
+    expect(after.map((chat) => chat.name), contains('Dev'));
+    expect(target.appStore.reloads, greaterThan(0));
   });
 
   test('a multi-chunk snapshot imports with matching progress', () async {

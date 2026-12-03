@@ -27,8 +27,13 @@ import 'package:sodium/sodium.dart';
 import '../helpers/test_database.dart';
 
 class _TestAppStore extends AppStore {
+  int reloads = 0;
+
   @override
   Future<AppState> build() async => const AppState(chats: [], items: {});
+
+  @override
+  Future<void> reload() async => reloads++;
 }
 
 class _Client {
@@ -38,6 +43,7 @@ class _Client {
     required this.clock,
     required this.sync,
     required this.controller,
+    required this.appStore,
     this.identity,
     this.savedChatId,
   });
@@ -47,6 +53,7 @@ class _Client {
   final HlcClock clock;
   final SyncController sync;
   final PairingController controller;
+  final _TestAppStore appStore;
   final IdentityState? identity;
   final String? savedChatId;
 }
@@ -80,6 +87,7 @@ PairingController _pairingController({
   required SyncCrypto crypto,
   required HlcClock clock,
   required SyncController sync,
+  Future<void> Function()? reloadAppStore,
 }) => PairingController(
   role: role,
   db: db,
@@ -107,6 +115,7 @@ PairingController _pairingController({
     crypto: crypto,
   ),
   pollInterval: const Duration(milliseconds: 100),
+  reloadAppStore: reloadAppStore,
 );
 
 Future<_Client> _source(SyncCrypto crypto, String backendUrl) async {
@@ -124,6 +133,7 @@ Future<_Client> _source(SyncCrypto crypto, String backendUrl) async {
   );
   final clock = await container.read(hlcClockProvider.future);
   final sync = container.read(syncStatusProvider.notifier);
+  final appStore = container.read(appStoreProvider.notifier) as _TestAppStore;
 
   final artifacts = await sync.beginEnable();
   await sync.confirmEnable();
@@ -180,10 +190,14 @@ Future<_Client> _source(SyncCrypto crypto, String backendUrl) async {
     ),
     identity: identity,
     savedChatId: saved.id,
+    appStore: appStore,
   );
 }
 
-Future<_Client> _target(SyncCrypto crypto) async {
+Future<_Client> _target(
+  SyncCrypto crypto, {
+  bool withExistingIdentity = false,
+}) async {
   final db = await createTestDatabase();
   final keyManager = KeyManager(store: MemorySecretStore());
   final identityRepository = SyncIdentity(
@@ -198,6 +212,11 @@ Future<_Client> _target(SyncCrypto crypto) async {
   );
   final clock = await container.read(hlcClockProvider.future);
   final sync = container.read(syncStatusProvider.notifier);
+  final appStore = container.read(appStoreProvider.notifier) as _TestAppStore;
+  if (withExistingIdentity) {
+    await sync.beginEnable();
+    await sync.confirmEnable();
+  }
 
   return _Client(
     db: db,
@@ -212,25 +231,11 @@ Future<_Client> _target(SyncCrypto crypto) async {
       crypto: crypto,
       clock: clock,
       sync: sync,
+      reloadAppStore: appStore.reload,
     ),
+    appStore: appStore,
   );
 }
-
-Future<void> _sync(
-  AppDatabase db,
-  IdentityState identity,
-  SyncCrypto crypto,
-  HlcClock clock,
-  Uri relayUrl,
-) => SyncEngine(db: db, crypto: crypto, clock: clock).runOnce(
-  identity: identity,
-  relayUrl: relayUrl,
-  client: HttpRelayClient(
-    baseUrl: relayUrl,
-    identity: identity,
-    crypto: crypto,
-  ),
-);
 
 Future<void> _waitFor(
   bool Function() ready, {
@@ -267,17 +272,19 @@ void main() {
   test(
     'two clients pair and the target receives the space',
     () async {
-      final url = Uri.parse(backendUrl!);
-      final source = await _source(crypto, backendUrl);
-      final target = await _target(crypto);
+      final url = backendUrl!;
+      final source = await _source(crypto, url);
+      final target = await _target(crypto, withExistingIdentity: true);
       addTearDown(source.controller.dispose);
       addTearDown(target.controller.dispose);
 
+      expect(await target.identityRepository.load(), isNotNull);
+
       final code = await target.controller.startTarget(
-        serverUrl: backendUrl,
+        serverUrl: url,
       );
       await source.controller.startSource(
-        serverUrl: backendUrl,
+        serverUrl: url,
         code: code,
       );
 
@@ -305,6 +312,7 @@ void main() {
       final joined = await target.identityRepository.load();
       expect(joined, isNotNull);
       expect(joined!.spaceId, source.identity!.spaceId);
+      expect(target.appStore.reloads, greaterThan(0));
 
       final sourceChats = await source.db.select(source.db.chats).get();
       final targetChats = await target.db.select(target.db.chats).get();
@@ -364,28 +372,13 @@ void main() {
         {for (final item in sourceHits) item.id},
       );
 
-      late String freshId;
-      await source.sync.withSyncPaused(() async {
-        freshId = (await ItemRepository(source.db, source.clock).add(
-          chatId: savedChatId,
-          text: 'Post pairing delta',
-          tags: ['fresh'],
-        )).id;
-        await _sync(
-          source.db,
-          source.identity!,
-          crypto,
-          source.clock,
-          url,
-        );
-        await _sync(
-          target.db,
-          joined,
-          crypto,
-          target.clock,
-          url,
-        );
-      });
+      final freshId = (await ItemRepository(source.db, source.clock).add(
+        chatId: savedChatId,
+        text: 'Post pairing delta',
+        tags: ['fresh'],
+      )).id;
+      await source.sync.syncNow();
+      await target.sync.syncNow();
 
       final fresh = await (target.db.select(
         target.db.items,
@@ -398,6 +391,9 @@ void main() {
       expect(freshTags.map((tag) => tag.tagNormalized), contains('fresh'));
       final freshHits = await targetRepo.search(savedChatId, 'delta');
       expect(freshHits.map((item) => item.id), contains(freshId));
+
+      // Drain any run scheduled by the end of pairing before teardown.
+      await source.sync.syncNow();
     },
     skip: backendUrl == null ? 'Set BACKEND_URL to run the e2e test' : null,
     timeout: const Timeout(Duration(minutes: 2)),

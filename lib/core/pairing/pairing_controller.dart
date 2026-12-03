@@ -41,6 +41,7 @@ class PairingController {
     required this.relayClientFactory,
     this.pollInterval = const Duration(milliseconds: 250),
     this.sweepOrphanBlobs,
+    this.reloadAppStore,
   }) : _state = PairingState(role: role, phase: PairingPhase.idle);
 
   final PairingRole role;
@@ -57,6 +58,7 @@ class PairingController {
   final RelayClientFactory relayClientFactory;
   final Duration pollInterval;
   final Future<void> Function()? sweepOrphanBlobs;
+  final Future<void> Function()? reloadAppStore;
 
   final _states = StreamController<PairingState>.broadcast();
   PairingState _state;
@@ -389,15 +391,19 @@ class PairingController {
     }
 
     _emit(phase: PairingPhase.applying);
-    await snapshotCodec.apply(
-      db,
-      archive,
-      identityRepository: identityRepository,
-      identity: identity,
-      ownCert: cert,
-      serverUrl: _serverUrl!,
-      roster: roster,
-    );
+    await syncController.withSyncPaused(() async {
+      await snapshotCodec.apply(
+        db,
+        archive,
+        identityRepository: identityRepository,
+        identity: identity,
+        ownCert: cert,
+        serverUrl: _serverUrl!,
+        roster: roster,
+      );
+      await syncController.rebindAfterJoin();
+      await reloadAppStore?.call();
+    });
     await client.complete(pairingId);
     _emit(phase: PairingPhase.complete);
     // Cleanup after a successful import is best-effort.

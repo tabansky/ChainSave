@@ -406,6 +406,24 @@ void main() {
     expect(registrations.calls, 0);
   });
 
+  test('rebindAfterJoin picks up an identity written after build', () async {
+    await container.read(syncStatusProvider.future);
+    final controller = container.read(syncStatusProvider.notifier);
+    expect(kind(), SyncStatusKind.localOnly);
+
+    await joinExistingSpace();
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await controller.rebindAfterJoin();
+    await controller.syncNow();
+
+    expect(kind(), SyncStatusKind.synced);
+    expect(
+      container.read(syncStatusProvider).requireValue.relayUrl,
+      relay.baseUri.toString(),
+    );
+    expect(appStore.reloads, greaterThan(0));
+  });
+
   test('registration rejects a cert for another device', () async {
     final controller = await enable();
     await controller.syncNow();

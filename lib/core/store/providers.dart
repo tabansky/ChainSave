@@ -153,6 +153,10 @@ final pairingControllerProvider = FutureProvider.autoDispose
         relayClientFactory: ref.watch(relayClientFactoryProvider),
         sweepOrphanBlobs: () =>
             ref.read(appStoreProvider.notifier).gcBlobs(sweepOrphanFiles: true),
+        reloadAppStore: () async {
+          await ref.read(appStoreProvider.future);
+          await ref.read(appStoreProvider.notifier).reload();
+        },
       );
       ref.onDispose(() => unawaited(controller.dispose()));
       return controller;

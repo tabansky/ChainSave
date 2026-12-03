@@ -173,6 +173,31 @@ class SyncController extends AsyncNotifier<SyncStatus> {
     _scheduleRun();
   }
 
+  /// Reloads the identity and relay URL after a join replaced local state.
+  ///
+  /// The controller normally loads them once in [build]; a snapshot import
+  /// writes both directly, so the cached values must be rebound before the
+  /// target can sync or show the joined space.
+  Future<void> rebindAfterJoin() async {
+    await future;
+    _identity = await _identityRepository.load();
+    _relayUrl = await _readRelayUrl();
+    _lastSyncedAt = await _readLastSeen(_relayUrl);
+    _failures = 0;
+    if (_identity == null) {
+      _stopTriggers();
+      _set(SyncStatusKind.localOnly);
+      return;
+    }
+    _startTriggers();
+    if (_relayUrl == null) {
+      _set(SyncStatusKind.relayUrlRequired);
+      return;
+    }
+    _set(SyncStatusKind.syncing);
+    _scheduleRun();
+  }
+
   /// Runs after any in-flight run so the returned future sees the latest state.
   Future<void> syncNow() async {
     await future;
