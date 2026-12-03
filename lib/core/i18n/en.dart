@@ -138,6 +138,64 @@ class EnStrings extends AppStrings {
   String get yesterday => 'Yesterday';
   @override
   String get couldNotSaveSettings => 'Could not save settings';
+  @override
+  String get sync => 'Sync';
+  @override
+  String get syncExperimental =>
+      'Experimental: requires a self-hosted relay. Pairing and device registration are not available yet.';
+  @override
+  String get syncEnable => 'Enable sync';
+  @override
+  String get syncEnableExplain =>
+      'Sync keeps your saved items and chats on your own relay. When you turn it on, you get a recovery secret that is shown only once. Backup and restore are not available yet.';
+  @override
+  String get recoverySecretTitle => 'Recovery secret';
+  @override
+  String get recoverySecretExplain =>
+      'Write this secret down now. It is shown only once and cannot be recovered. Without it you cannot restore this device on a new installation.';
+  @override
+  String get recoverySecretCopy => 'Copy secret';
+  @override
+  String get recoverySecretCopied => 'Secret copied';
+  @override
+  String get recoverySecretSaved => 'I saved my recovery secret';
+  @override
+  String get syncEnabled => 'Sync enabled';
+  @override
+  String get relayUrl => 'Relay URL';
+  @override
+  String get relayUrlHint => 'https://relay.example.com';
+  @override
+  String get relayUrlInvalid =>
+      'Enter an http or https URL; plain http is only allowed for localhost.';
+  @override
+  String get saveRelayUrl => 'Save relay URL';
+  @override
+  String get deviceId => 'Device ID';
+  @override
+  String get lastSync => 'Last sync';
+  @override
+  String get never => 'Never';
+  @override
+  String get syncStatusLocalOnly => 'Local only';
+  @override
+  String get syncStatusRelayUrlRequired => 'Relay URL required';
+  @override
+  String get syncStatusSyncing => 'Syncing…';
+  @override
+  String get syncStatusSynced => 'Synced';
+  @override
+  String get syncStatusOffline => 'Offline';
+  @override
+  String get syncStatusError => 'Sync error';
+  @override
+  String get syncStatusRelayFull => 'Relay full';
+  @override
+  String get syncStatusUpdateRequired => 'Update required';
+  @override
+  String get syncStatusClockSkew => 'Clock skew';
+  @override
+  String get syncStatusRepairNeeded => 'Repair needed';
 
   @override
   String itemsSaved(int count) =>

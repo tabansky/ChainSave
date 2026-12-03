@@ -1,5 +1,7 @@
 import 'package:favourites/core/i18n/app_strings.dart';
 import 'package:favourites/core/settings/app_settings.dart';
+import 'package:favourites/core/sync/sync_controller.dart';
+import 'package:favourites/shared/utils/sync_status.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -11,6 +13,26 @@ void main() {
       expect(strings.itemsSaved(2), isNotEmpty);
       expect(strings.weekdayShort(1), isNotEmpty);
       expect(strings.weekdayShort(7), isNotEmpty);
+    }
+  });
+
+  test('every language has the sync strings', () {
+    for (final language in AppLanguage.values) {
+      final s = stringsFor(language);
+      expect(s.sync, isNotEmpty);
+      expect(s.syncStatusRepairNeeded, isNotEmpty);
+      expect(s.recoverySecretTitle, isNotEmpty);
+    }
+  });
+
+  test('syncStatusLabel maps every kind in every language', () {
+    for (final language in AppLanguage.values) {
+      final s = stringsFor(language);
+      final labels = {
+        for (final kind in SyncStatusKind.values) syncStatusLabel(s, kind),
+      };
+      expect(labels.length, SyncStatusKind.values.length);
+      expect(labels.every((label) => label.isNotEmpty), isTrue);
     }
   });
 

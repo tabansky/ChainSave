@@ -139,6 +139,64 @@ class RuStrings extends AppStrings {
   String get yesterday => 'Вчера';
   @override
   String get couldNotSaveSettings => 'Не удалось сохранить настройки';
+  @override
+  String get sync => 'Синхронизация';
+  @override
+  String get syncExperimental =>
+      'Экспериментально: требуется собственный релей. Сопряжение и регистрация устройств пока недоступны.';
+  @override
+  String get syncEnable => 'Включить синхронизацию';
+  @override
+  String get syncEnableExplain =>
+      'Синхронизация хранит ваши сохранённые элементы и чаты на вашем релее. При включении вы получите секрет восстановления, который показывается только один раз. Резервное копирование и восстановление пока недоступны.';
+  @override
+  String get recoverySecretTitle => 'Секрет восстановления';
+  @override
+  String get recoverySecretExplain =>
+      'Запишите этот секрет сейчас. Он показывается только один раз, и восстановить его нельзя. Без него не получится восстановить это устройство на новой установке.';
+  @override
+  String get recoverySecretCopy => 'Копировать секрет';
+  @override
+  String get recoverySecretCopied => 'Секрет скопирован';
+  @override
+  String get recoverySecretSaved => 'Я сохранил секрет восстановления';
+  @override
+  String get syncEnabled => 'Синхронизация включена';
+  @override
+  String get relayUrl => 'URL релея';
+  @override
+  String get relayUrlHint => 'https://relay.example.com';
+  @override
+  String get relayUrlInvalid =>
+      'Введите URL http или https; обычный http разрешён только для localhost.';
+  @override
+  String get saveRelayUrl => 'Сохранить URL релея';
+  @override
+  String get deviceId => 'ID устройства';
+  @override
+  String get lastSync => 'Последняя синхронизация';
+  @override
+  String get never => 'Никогда';
+  @override
+  String get syncStatusLocalOnly => 'Только на этом устройстве';
+  @override
+  String get syncStatusRelayUrlRequired => 'Нужен URL релея';
+  @override
+  String get syncStatusSyncing => 'Синхронизация…';
+  @override
+  String get syncStatusSynced => 'Синхронизировано';
+  @override
+  String get syncStatusOffline => 'Не в сети';
+  @override
+  String get syncStatusError => 'Ошибка синхронизации';
+  @override
+  String get syncStatusRelayFull => 'Релей заполнен';
+  @override
+  String get syncStatusUpdateRequired => 'Требуется обновление';
+  @override
+  String get syncStatusClockSkew => 'Расхождение часов';
+  @override
+  String get syncStatusRepairNeeded => 'Требуется восстановление';
 
   @override
   String itemsSaved(int count) {

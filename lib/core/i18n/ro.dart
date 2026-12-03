@@ -140,6 +140,64 @@ class RoStrings extends AppStrings {
   String get yesterday => 'Ieri';
   @override
   String get couldNotSaveSettings => 'Nu s-a putut salva setările';
+  @override
+  String get sync => 'Sincronizare';
+  @override
+  String get syncExperimental =>
+      'Experimental: necesită un relay propriu. Împerecherea și înregistrarea dispozitivelor nu sunt încă disponibile.';
+  @override
+  String get syncEnable => 'Activează sincronizarea';
+  @override
+  String get syncEnableExplain =>
+      'Sincronizarea păstrează elementele salvate și conversațiile pe relay-ul tău. La activare primești un secret de recuperare care este afișat o singură dată. Copierea de rezervă și restaurarea nu sunt încă disponibile.';
+  @override
+  String get recoverySecretTitle => 'Secret de recuperare';
+  @override
+  String get recoverySecretExplain =>
+      'Notează acest secret acum. Este afișat o singură dată și nu poate fi recuperat. Fără el nu poți restaura acest dispozitiv pe o instalare nouă.';
+  @override
+  String get recoverySecretCopy => 'Copiază secretul';
+  @override
+  String get recoverySecretCopied => 'Secret copiat';
+  @override
+  String get recoverySecretSaved => 'Am salvat secretul de recuperare';
+  @override
+  String get syncEnabled => 'Sincronizarea este activă';
+  @override
+  String get relayUrl => 'URL relay';
+  @override
+  String get relayUrlHint => 'https://relay.example.com';
+  @override
+  String get relayUrlInvalid =>
+      'Introdu un URL http sau https; http simplu este permis doar pentru localhost.';
+  @override
+  String get saveRelayUrl => 'Salvează URL-ul relay-ului';
+  @override
+  String get deviceId => 'ID dispozitiv';
+  @override
+  String get lastSync => 'Ultima sincronizare';
+  @override
+  String get never => 'Niciodată';
+  @override
+  String get syncStatusLocalOnly => 'Doar pe acest dispozitiv';
+  @override
+  String get syncStatusRelayUrlRequired => 'URL relay necesar';
+  @override
+  String get syncStatusSyncing => 'Se sincronizează…';
+  @override
+  String get syncStatusSynced => 'Sincronizat';
+  @override
+  String get syncStatusOffline => 'Offline';
+  @override
+  String get syncStatusError => 'Eroare de sincronizare';
+  @override
+  String get syncStatusRelayFull => 'Relay plin';
+  @override
+  String get syncStatusUpdateRequired => 'Actualizare necesară';
+  @override
+  String get syncStatusClockSkew => 'Decalaj de ceas';
+  @override
+  String get syncStatusRepairNeeded => 'Reparare necesară';
 
   @override
   String itemsSaved(int count) {
