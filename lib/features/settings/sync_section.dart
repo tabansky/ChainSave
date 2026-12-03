@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/i18n/app_strings.dart';
@@ -164,6 +165,28 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
     ),
   );
 
+  Future<void> _confirmJoin(AppStrings s) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(s.joinSpace),
+        content: Text(s.joinSpaceWarning),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(s.joinSpaceConfirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    context.push('/settings/pairing/join');
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
@@ -199,6 +222,28 @@ class _SyncSectionState extends ConsumerState<SyncSection> {
             ),
           ),
         ],
+        const SizedBox(height: 24),
+        Text(
+          s.devices,
+          style: Theme.of(context).textTheme.titleSmall
+              ?.copyWith(color: Theme.of(context).colorScheme.primary),
+        ),
+        const SizedBox(height: 8),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(s.addDevice),
+          subtitle: Text(s.addDeviceExplain),
+          enabled: status?.deviceId != null,
+          onTap: status?.deviceId == null
+              ? null
+              : () => context.push('/settings/pairing/add'),
+        ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(s.joinSpace),
+          subtitle: Text(s.joinSpaceExplain),
+          onTap: () => _confirmJoin(s),
+        ),
       ],
     );
   }

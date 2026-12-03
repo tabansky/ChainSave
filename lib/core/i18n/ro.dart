@@ -142,7 +142,7 @@ class RoStrings extends AppStrings {
   String get sync => 'Sincronizare';
   @override
   String get syncExperimental =>
-      'Experimental: necesită un relay propriu. Împerecherea și înregistrarea dispozitivelor nu sunt încă disponibile.';
+      'Experimental: necesită un relay propriu. Copierea de rezervă și restaurarea nu sunt încă disponibile.';
   @override
   String get syncEnable => 'Activează sincronizarea';
   @override
@@ -162,14 +162,14 @@ class RoStrings extends AppStrings {
   @override
   String get syncEnabled => 'Sincronizarea este activă';
   @override
-  String get relayUrl => 'URL relay';
+  String get relayUrl => 'URL server';
   @override
   String get relayUrlHint => 'https://relay.example.com';
   @override
   String get relayUrlInvalid =>
       'Introdu un URL http sau https; http simplu este permis doar pentru localhost.';
   @override
-  String get saveRelayUrl => 'Salvează URL-ul relay-ului';
+  String get saveRelayUrl => 'Salvează URL-ul serverului';
   @override
   String get deviceId => 'ID dispozitiv';
   @override
@@ -196,6 +196,69 @@ class RoStrings extends AppStrings {
   String get syncStatusClockSkew => 'Decalaj de ceas';
   @override
   String get syncStatusRepairNeeded => 'Reparare necesară';
+  @override
+  String get devices => 'Dispozitive';
+  @override
+  String get addDevice => 'Adaugă dispozitiv';
+  @override
+  String get addDeviceExplain =>
+      'Trimite acest spațiu către un alt dispozitiv.';
+  @override
+  String get joinSpace => 'Alătură-te unui spațiu';
+  @override
+  String get joinSpaceExplain =>
+      'Înlocuiește datele acestui dispozitiv cu spațiul altui dispozitiv.';
+  @override
+  String get joinSpaceWarning =>
+      'Datele locale de pe acest dispozitiv vor fi înlocuite cu spațiul căruia te alături. Acest lucru nu poate fi anulat.';
+  @override
+  String get joinSpaceConfirm => 'Alătură-te';
+  @override
+  String get pairingCodeLabel => 'Cod de asociere';
+  @override
+  String get pairingCodeHint => 'ABCDE-FGHJK';
+  @override
+  String get pairingConnect => 'Conectează';
+  @override
+  String get pairingWaitingForPeer => 'Se așteaptă celălalt dispozitiv…';
+  @override
+  String get pairingGeneratingCode => 'Se creează codul de asociere…';
+  @override
+  String get pairingSasTitle => 'Compară codurile';
+  @override
+  String get pairingSasExplain =>
+      'Ambele dispozitive trebuie să afișeze același cod. Confirmă doar dacă se potrivesc.';
+  @override
+  String get pairingConfirm => 'Confirmă';
+  @override
+  String get pairingSasConfirmed => 'Confirmat. Se pregătesc datele…';
+  @override
+  String get pairingUploading => 'Se trimit datele';
+  @override
+  String get pairingDownloading => 'Se primesc datele';
+  @override
+  String get pairingApplying => 'Se aplică datele…';
+  @override
+  String get pairingWaitingForApply =>
+      'Se așteaptă finalizarea pe celălalt dispozitiv…';
+  @override
+  String get pairingCompleteTitle => 'Asociere finalizată';
+  @override
+  String get pairingCompleteSource =>
+      'Acest dispozitiv a trimis spațiul către celălalt dispozitiv.';
+  @override
+  String get pairingCompleteTarget =>
+      'Acest dispozitiv s-a alăturat spațiului.';
+  @override
+  String get pairingFailed =>
+      'Asocierea a eșuat. Verifică codul și încearcă din nou.';
+  @override
+  String get pairingRetry => 'Reîncearcă';
+  @override
+  String get pairingClose => 'Închide';
+  @override
+  String get pairingServerUrlMissing =>
+      'Setează URL-ul serverului în Setări înainte de asociere.';
 
   @override
   String itemsSaved(int count) {
@@ -208,6 +271,9 @@ class RoStrings extends AppStrings {
   @override
   String deleteChatMessage(String name) =>
       'Toate elementele din „$name” vor fi eliminate.';
+
+  @override
+  String pairingProgress(int sent, int total) => '$sent din $total';
 
   @override
   String fileTooLarge(String size, String limit) =>

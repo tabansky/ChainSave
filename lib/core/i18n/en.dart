@@ -140,7 +140,7 @@ class EnStrings extends AppStrings {
   String get sync => 'Sync';
   @override
   String get syncExperimental =>
-      'Experimental: requires a self-hosted relay. Pairing and device registration are not available yet.';
+      'Experimental: requires a self-hosted relay. Backup and restore are not available yet.';
   @override
   String get syncEnable => 'Enable sync';
   @override
@@ -160,14 +160,14 @@ class EnStrings extends AppStrings {
   @override
   String get syncEnabled => 'Sync enabled';
   @override
-  String get relayUrl => 'Relay URL';
+  String get relayUrl => 'Server URL';
   @override
   String get relayUrlHint => 'https://relay.example.com';
   @override
   String get relayUrlInvalid =>
       'Enter an http or https URL; plain http is only allowed for localhost.';
   @override
-  String get saveRelayUrl => 'Save relay URL';
+  String get saveRelayUrl => 'Save server URL';
   @override
   String get deviceId => 'Device ID';
   @override
@@ -194,10 +194,73 @@ class EnStrings extends AppStrings {
   String get syncStatusClockSkew => 'Clock skew';
   @override
   String get syncStatusRepairNeeded => 'Repair needed';
+  @override
+  String get devices => 'Devices';
+  @override
+  String get addDevice => 'Add device';
+  @override
+  String get addDeviceExplain => 'Send this space to another device.';
+  @override
+  String get joinSpace => 'Join a space';
+  @override
+  String get joinSpaceExplain =>
+      "Replace this device's data with another device's space.";
+  @override
+  String get joinSpaceWarning =>
+      'Local data on this device will be replaced by the space you join. This cannot be undone.';
+  @override
+  String get joinSpaceConfirm => 'Join';
+  @override
+  String get pairingCodeLabel => 'Pairing code';
+  @override
+  String get pairingCodeHint => 'ABCDE-FGHJK';
+  @override
+  String get pairingConnect => 'Connect';
+  @override
+  String get pairingWaitingForPeer => 'Waiting for the other device…';
+  @override
+  String get pairingGeneratingCode => 'Creating a pairing code…';
+  @override
+  String get pairingSasTitle => 'Compare the codes';
+  @override
+  String get pairingSasExplain =>
+      'Both devices must show the same code. Confirm only if they match.';
+  @override
+  String get pairingConfirm => 'Confirm';
+  @override
+  String get pairingSasConfirmed => 'Confirmed. Preparing your data…';
+  @override
+  String get pairingUploading => 'Sending data';
+  @override
+  String get pairingDownloading => 'Receiving data';
+  @override
+  String get pairingApplying => 'Applying data…';
+  @override
+  String get pairingWaitingForApply =>
+      'Waiting for the other device to finish…';
+  @override
+  String get pairingCompleteTitle => 'Pairing complete';
+  @override
+  String get pairingCompleteSource =>
+      'This device sent its space to the other device.';
+  @override
+  String get pairingCompleteTarget => 'This device joined the space.';
+  @override
+  String get pairingFailed => 'Pairing failed. Check the code and try again.';
+  @override
+  String get pairingRetry => 'Retry';
+  @override
+  String get pairingClose => 'Close';
+  @override
+  String get pairingServerUrlMissing =>
+      'Set the server URL in Settings before pairing.';
 
   @override
   String itemsSaved(int count) =>
       count == 1 ? '1 saved item' : '$count saved items';
+
+  @override
+  String pairingProgress(int sent, int total) => '$sent of $total';
 
   @override
   String deleteChatMessage(String name) =>

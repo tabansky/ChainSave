@@ -141,7 +141,7 @@ class RuStrings extends AppStrings {
   String get sync => 'Синхронизация';
   @override
   String get syncExperimental =>
-      'Экспериментально: требуется собственный релей. Сопряжение и регистрация устройств пока недоступны.';
+      'Экспериментально: требуется собственный релей. Резервное копирование и восстановление пока недоступны.';
   @override
   String get syncEnable => 'Включить синхронизацию';
   @override
@@ -161,14 +161,14 @@ class RuStrings extends AppStrings {
   @override
   String get syncEnabled => 'Синхронизация включена';
   @override
-  String get relayUrl => 'URL релея';
+  String get relayUrl => 'URL сервера';
   @override
   String get relayUrlHint => 'https://relay.example.com';
   @override
   String get relayUrlInvalid =>
       'Введите URL http или https; обычный http разрешён только для localhost.';
   @override
-  String get saveRelayUrl => 'Сохранить URL релея';
+  String get saveRelayUrl => 'Сохранить URL сервера';
   @override
   String get deviceId => 'ID устройства';
   @override
@@ -195,6 +195,69 @@ class RuStrings extends AppStrings {
   String get syncStatusClockSkew => 'Расхождение часов';
   @override
   String get syncStatusRepairNeeded => 'Требуется восстановление';
+  @override
+  String get devices => 'Устройства';
+  @override
+  String get addDevice => 'Добавить устройство';
+  @override
+  String get addDeviceExplain =>
+      'Отправить это пространство на другое устройство.';
+  @override
+  String get joinSpace => 'Присоединиться к пространству';
+  @override
+  String get joinSpaceExplain =>
+      'Заменить данные этого устройства пространством другого устройства.';
+  @override
+  String get joinSpaceWarning =>
+      'Локальные данные на этом устройстве будут заменены пространством, к которому вы присоединитесь. Это нельзя отменить.';
+  @override
+  String get joinSpaceConfirm => 'Присоединиться';
+  @override
+  String get pairingCodeLabel => 'Код сопряжения';
+  @override
+  String get pairingCodeHint => 'ABCDE-FGHJK';
+  @override
+  String get pairingConnect => 'Подключиться';
+  @override
+  String get pairingWaitingForPeer => 'Ожидание другого устройства…';
+  @override
+  String get pairingGeneratingCode => 'Создание кода сопряжения…';
+  @override
+  String get pairingSasTitle => 'Сравните коды';
+  @override
+  String get pairingSasExplain =>
+      'На обоих устройствах должен быть одинаковый код. Подтверждайте, только если они совпадают.';
+  @override
+  String get pairingConfirm => 'Подтвердить';
+  @override
+  String get pairingSasConfirmed => 'Подтверждено. Подготовка данных…';
+  @override
+  String get pairingUploading => 'Отправка данных';
+  @override
+  String get pairingDownloading => 'Получение данных';
+  @override
+  String get pairingApplying => 'Применение данных…';
+  @override
+  String get pairingWaitingForApply =>
+      'Ожидание завершения на другом устройстве…';
+  @override
+  String get pairingCompleteTitle => 'Сопряжение завершено';
+  @override
+  String get pairingCompleteSource =>
+      'Это устройство отправило своё пространство на другое устройство.';
+  @override
+  String get pairingCompleteTarget =>
+      'Это устройство присоединилось к пространству.';
+  @override
+  String get pairingFailed =>
+      'Не удалось выполнить сопряжение. Проверьте код и повторите попытку.';
+  @override
+  String get pairingRetry => 'Повторить';
+  @override
+  String get pairingClose => 'Закрыть';
+  @override
+  String get pairingServerUrlMissing =>
+      'Укажите URL сервера в настройках перед сопряжением.';
 
   @override
   String itemsSaved(int count) {
@@ -210,6 +273,9 @@ class RuStrings extends AppStrings {
   @override
   String deleteChatMessage(String name) =>
       'Все элементы в «$name» будут удалены.';
+
+  @override
+  String pairingProgress(int sent, int total) => '$sent из $total';
 
   @override
   String fileTooLarge(String size, String limit) =>
