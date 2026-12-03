@@ -343,13 +343,12 @@ class SyncIdentity {
   /// Returns this device's cached certificate, or null when absent.
   Future<DeviceCert?> loadCert() async {
     final deviceId = await keyManager.deviceId();
-    final rows = await (db.select(
-      db.devicesCache,
-    )..where((table) => table.cert.isNotNull())).get();
-    if (rows.isEmpty) return null;
-    var row = rows.where((row) => row.deviceId == deviceId).firstOrNull;
-    // A freshly joined device may only have its own certificate cached.
-    if (row == null && rows.length == 1) row = rows.single;
+    final row =
+        await (db.select(db.devicesCache)..where(
+              (table) =>
+                  table.deviceId.equals(deviceId) & table.cert.isNotNull(),
+            ))
+            .getSingleOrNull();
     final certJson = row?.cert;
     if (certJson == null) return null;
     try {
@@ -377,6 +376,12 @@ class SyncIdentity {
       throw IdentityException('Joined identity requires only epoch 0');
     }
     final spaceKey = _requireKeyBytes(spaceKeys[_epoch]!, 'space key');
+    if (cert.deviceId != await keyManager.deviceId()) {
+      throw IdentityException('Certificate belongs to another device');
+    }
+    if (cert.spaceId != spaceId) {
+      throw IdentityException('Certificate belongs to another space');
+    }
 
     await keyManager.writeBytes(spaceHashKeyName, spaceHashKey);
     await keyManager.writeBytes(spaceKeyName, spaceKey);

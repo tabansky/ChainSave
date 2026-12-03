@@ -1,6 +1,9 @@
 import 'package:chainsave/core/crypto/key_manager.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/sync/canonical_json.dart';
 import 'package:chainsave/core/sync/identity.dart';
 import 'package:chainsave/core/sync/sync_crypto.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 
@@ -16,14 +19,15 @@ void main() {
   test('writeJoinedIdentity persists keys, space config, and cert', () async {
     final store = MemorySecretStore();
     final db = await createTestDatabase();
+    final keyManager = KeyManager(store: store);
     final identity = SyncIdentity(
       db: db,
-      keyManager: KeyManager(store: store),
+      keyManager: keyManager,
       crypto: crypto,
     );
     final cert = createPeerCert(
       spaceId: 'space-1',
-      deviceId: 'device-b',
+      deviceId: await keyManager.deviceId(),
       issuerDeviceId: 'device-a',
       issuerSeed: List<int>.filled(32, 8),
       signPub: List<int>.filled(32, 1),
@@ -47,14 +51,15 @@ void main() {
   test('writeJoinedIdentity rejects a malformed key or epoch', () async {
     final store = MemorySecretStore();
     final db = await createTestDatabase();
+    final keyManager = KeyManager(store: store);
     final identity = SyncIdentity(
       db: db,
-      keyManager: KeyManager(store: store),
+      keyManager: keyManager,
       crypto: crypto,
     );
     final cert = createPeerCert(
       spaceId: 'space-1',
-      deviceId: 'device-b',
+      deviceId: await keyManager.deviceId(),
       issuerDeviceId: 'device-a',
       issuerSeed: List<int>.filled(32, 8),
       signPub: List<int>.filled(32, 1),
@@ -80,6 +85,86 @@ void main() {
       write(spaceKeys: {1: List<int>.filled(32, 6)}),
       throwsA(isA<IdentityException>()),
     );
+  });
+
+  test(
+    'writeJoinedIdentity rejects a cert for another device or space',
+    () async {
+      final store = MemorySecretStore();
+      final db = await createTestDatabase();
+      final keyManager = KeyManager(store: store);
+      final identity = SyncIdentity(
+        db: db,
+        keyManager: keyManager,
+        crypto: crypto,
+      );
+      final deviceId = await keyManager.deviceId();
+
+      Future<void> write(DeviceCert cert) => identity.writeJoinedIdentity(
+        spaceId: 'space-1',
+        ownerSignPub: crypto.signPublicKey(List<int>.filled(32, 7)),
+        deviceSignSeed: List<int>.filled(32, 3),
+        deviceWrapSecret: List<int>.filled(32, 4),
+        spaceHashKey: List<int>.filled(32, 5),
+        spaceKeys: {0: List<int>.filled(32, 6)},
+        cert: cert,
+      );
+
+      await expectLater(
+        write(
+          createPeerCert(
+            spaceId: 'space-1',
+            deviceId: 'other-device',
+            issuerDeviceId: 'device-a',
+            issuerSeed: List<int>.filled(32, 8),
+            signPub: List<int>.filled(32, 1),
+            wrapPub: List<int>.filled(32, 2),
+          ),
+        ),
+        throwsA(isA<IdentityException>()),
+      );
+      await expectLater(
+        write(
+          createPeerCert(
+            spaceId: 'space-2',
+            deviceId: deviceId,
+            issuerDeviceId: 'device-a',
+            issuerSeed: List<int>.filled(32, 8),
+            signPub: List<int>.filled(32, 1),
+            wrapPub: List<int>.filled(32, 2),
+          ),
+        ),
+        throwsA(isA<IdentityException>()),
+      );
+    },
+  );
+
+  test('loadCert only returns the local device cert', () async {
+    final store = MemorySecretStore();
+    final db = await createTestDatabase();
+    final identity = SyncIdentity(
+      db: db,
+      keyManager: KeyManager(store: store),
+      crypto: crypto,
+    );
+    final foreign = createPeerCert(
+      spaceId: 'space-1',
+      deviceId: 'other-device',
+      issuerDeviceId: 'device-a',
+      issuerSeed: List<int>.filled(32, 8),
+      signPub: List<int>.filled(32, 1),
+      wrapPub: List<int>.filled(32, 2),
+    );
+    await db
+        .into(db.devicesCache)
+        .insert(
+          DevicesCacheCompanion.insert(
+            deviceId: foreign.deviceId,
+            cert: Value(canonicalJson(foreign.toJson())),
+          ),
+        );
+
+    expect(await identity.loadCert(), isNull);
   });
 
   test('verifyCertChain walks device-signed certs to the owner root', () {

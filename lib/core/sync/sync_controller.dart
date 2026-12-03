@@ -277,6 +277,9 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   Future<void> _ensureRegistered(IdentityState identity, Uri baseUrl) async {
     final cert = await _identityRepository.loadCert();
     if (cert == null) throw IdentityException('Device certificate is missing');
+    if (cert.deviceId != identity.deviceId) {
+      throw IdentityException('Certificate belongs to another device');
+    }
     if (cert.issuerDeviceId != null) return;
     final envelope =
         await (_db.select(_db.keyEnvelopes)..where(

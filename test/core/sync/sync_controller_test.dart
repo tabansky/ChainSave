@@ -6,6 +6,7 @@ import 'package:chainsave/core/repositories/chat_repository.dart';
 import 'package:chainsave/core/repositories/item_repository.dart';
 import 'package:chainsave/core/store/app_store.dart';
 import 'package:chainsave/core/store/providers.dart';
+import 'package:chainsave/core/sync/canonical_json.dart';
 import 'package:chainsave/core/sync/change_set.dart';
 import 'package:chainsave/core/sync/control_plane_client.dart';
 import 'package:chainsave/core/sync/identity.dart';
@@ -14,6 +15,7 @@ import 'package:chainsave/core/sync/signed_http.dart';
 import 'package:chainsave/core/sync/sync_controller.dart';
 import 'package:chainsave/core/sync/sync_crypto.dart';
 import 'package:chainsave/core/time/hlc.dart';
+import 'package:drift/drift.dart' hide isNotNull, isNull;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
@@ -338,5 +340,33 @@ void main() {
     await controller.syncNow();
 
     expect(registrations.calls, 0);
+  });
+
+  test('registration rejects a cert for another device', () async {
+    final controller = await enable();
+    await controller.syncNow();
+    registrations.calls = 0;
+
+    final deviceId = await keyManager.deviceId();
+    final space = await db.select(db.spaceConfigs).getSingle();
+    final foreign = createPeerCert(
+      spaceId: space.spaceId,
+      deviceId: 'other-device',
+      issuerDeviceId: null,
+      issuerSeed: List<int>.filled(32, 8),
+      signPub: List<int>.filled(32, 1),
+      wrapPub: List<int>.filled(32, 2),
+    );
+    await (db.update(
+      db.devicesCache,
+    )..where((table) => table.deviceId.equals(deviceId))).write(
+      DevicesCacheCompanion(cert: Value(canonicalJson(foreign.toJson()))),
+    );
+
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await controller.syncNow();
+
+    expect(registrations.calls, 0);
+    expect(kind(), SyncStatusKind.error);
   });
 }
