@@ -249,8 +249,20 @@ class PairingController {
       ownSecret: ephemeral.secretKey,
       peerPublic: targetEphemeral,
     );
-    _sessionKey = pairingCrypto.sessionKey(pairingId: pairingId, proof: proof);
-    await _waitForSas(pairingCrypto.sas(pairingId: pairingId, proof: proof));
+    _sessionKey = pairingCrypto.sessionKey(
+      pairingId: pairingId,
+      proof: proof,
+      sourceEphemeralPub: ephemeral.publicKey,
+      targetEphemeralPub: targetEphemeral,
+    );
+    await _waitForSas(
+      pairingCrypto.sas(
+        pairingId: pairingId,
+        proof: proof,
+        sourceEphemeralPub: ephemeral.publicKey,
+        targetEphemeralPub: targetEphemeral,
+      ),
+    );
 
     await syncController.withSyncPaused(() async {
       _emit(phase: PairingPhase.preparingSnapshot);
@@ -348,8 +360,20 @@ class PairingController {
       ownSecret: ephemeral.secretKey,
       peerPublic: sourceEphemeral,
     );
-    _sessionKey = pairingCrypto.sessionKey(pairingId: pairingId, proof: proof);
-    await _waitForSas(pairingCrypto.sas(pairingId: pairingId, proof: proof));
+    _sessionKey = pairingCrypto.sessionKey(
+      pairingId: pairingId,
+      proof: proof,
+      sourceEphemeralPub: sourceEphemeral,
+      targetEphemeralPub: ephemeral.publicKey,
+    );
+    await _waitForSas(
+      pairingCrypto.sas(
+        pairingId: pairingId,
+        proof: proof,
+        sourceEphemeralPub: sourceEphemeral,
+        targetEphemeralPub: ephemeral.publicKey,
+      ),
+    );
 
     final authorized = await _waitForPoll((poll) => poll.cert != null);
     final cert = authorized.cert!;

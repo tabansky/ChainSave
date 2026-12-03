@@ -18,6 +18,8 @@ class PairingCrypto {
   static const sasDomain = 'psm/v1/pairing-sas';
 
   static const _keyBytes = 32;
+  // 32-byte fixed message plus the 16-byte crypto_box authenticator.
+  static const _proofBytes = 48;
 
   // Exactly 32 bytes: the proof domain repeated and truncated.
   static const _proofMessage = 'psm/v1/pairing-dh-proofpsm/v1/pa';
@@ -128,13 +130,36 @@ class PairingCrypto {
     }
   }
 
-  /// Derives the 32-byte session key from the DH [proof].
-  List<int> sessionKey({required String pairingId, required List<int> proof}) =>
-      _digest(sessionDomain, pairingId, proof);
+  /// Derives the 32-byte session key from the DH [proof] and the ephemeral
+  /// public keys both sides actually hold.
+  List<int> sessionKey({
+    required String pairingId,
+    required List<int> proof,
+    required List<int> sourceEphemeralPub,
+    required List<int> targetEphemeralPub,
+  }) => _digest(
+    sessionDomain,
+    pairingId,
+    proof,
+    sourceEphemeralPub,
+    targetEphemeralPub,
+  );
 
-  /// Derives a six-digit short authentication string from the DH [proof].
-  String sas({required String pairingId, required List<int> proof}) {
-    final digest = _digest(sasDomain, pairingId, proof);
+  /// Derives a six-digit short authentication string from the DH [proof] and
+  /// the ephemeral public keys both sides actually hold.
+  String sas({
+    required String pairingId,
+    required List<int> proof,
+    required List<int> sourceEphemeralPub,
+    required List<int> targetEphemeralPub,
+  }) {
+    final digest = _digest(
+      sasDomain,
+      pairingId,
+      proof,
+      sourceEphemeralPub,
+      targetEphemeralPub,
+    );
     final value =
         ((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) %
         1000000;
@@ -164,8 +189,34 @@ class PairingCrypto {
     _ => throw PairingCryptoException('Unknown pairing role: $role'),
   };
 
-  static List<int> _digest(String domain, String pairingId, List<int> proof) =>
-      sha256.convert([...utf8.encode('$domain\n$pairingId'), ...proof]).bytes;
+  static List<int> _digest(
+    String domain,
+    String pairingId,
+    List<int> proof,
+    List<int> sourceEphemeralPub,
+    List<int> targetEphemeralPub,
+  ) {
+    if (proof.length != _proofBytes) {
+      throw PairingCryptoException('proof must be $_proofBytes bytes');
+    }
+    _requireKey(sourceEphemeralPub, 'sourceEphemeralPub');
+    _requireKey(targetEphemeralPub, 'targetEphemeralPub');
+    return sha256.convert([
+      ...utf8.encode('$domain\n$pairingId'),
+      ...proof,
+      ..._transcript(sourceEphemeralPub, targetEphemeralPub),
+    ]).bytes;
+  }
+
+  /// Lexicographically sorts the two ephemeral public keys by byte value.
+  static List<int> _transcript(List<int> a, List<int> b) {
+    for (var index = 0; index < a.length && index < b.length; index++) {
+      if (a[index] != b[index]) {
+        return a[index] < b[index] ? [...a, ...b] : [...b, ...a];
+      }
+    }
+    return [...a, ...b];
+  }
 
   static List<int> _requireKey(List<int> value, String name) {
     if (value.length != _keyBytes) {
