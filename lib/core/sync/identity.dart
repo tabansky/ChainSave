@@ -300,18 +300,28 @@ class SyncIdentity {
       throw SetupNotStarted('Sync identity setup is incomplete');
     }
 
-    await db.transaction(() async {
-      for (final row in await db.select(db.chats).get()) {
-        await _markDirty('chat', row.id);
-      }
-      for (final row in await db.select(db.items).get()) {
-        await _markDirty('item', row.id);
-      }
-      for (final row in await db.select(db.attachments).get()) {
-        await _markDirty('attachment', row.id);
-      }
-    });
+    await markAllDirty();
     await keyManager.deleteKey(pendingEnableName);
+  }
+
+  /// Queues every chat, item and attachment for sync.
+  Future<void> markAllDirty() => db.transaction(() async {
+    for (final row in await db.select(db.chats).get()) {
+      await _markDirty('chat', row.id);
+    }
+    for (final row in await db.select(db.items).get()) {
+      await _markDirty('item', row.id);
+    }
+    for (final row in await db.select(db.attachments).get()) {
+      await _markDirty('attachment', row.id);
+    }
+  });
+
+  /// Rolls back a pending setup; no-op when nothing is pending.
+  Future<void> abortEnable() async {
+    if (await keyManager.readString(pendingEnableName) != null) {
+      await _rollbackPending();
+    }
   }
 
   /// Returns the enabled identity, or null when sync is off or unconfirmed.

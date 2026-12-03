@@ -2,8 +2,11 @@ import 'dart:convert';
 
 import 'package:favourites/core/crypto/key_manager.dart';
 import 'package:favourites/core/db/app_database.dart';
+import 'package:favourites/core/repositories/chat_repository.dart';
+import 'package:favourites/core/repositories/item_repository.dart';
 import 'package:favourites/core/sync/identity.dart';
 import 'package:favourites/core/sync/sync_crypto.dart';
+import 'package:favourites/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 
@@ -121,5 +124,32 @@ void main() {
       ciphertext: envelope.envelope,
     );
     expect(utf8.decode(opened), contains('psm/v1/key-envelope'));
+  });
+
+  test('abortEnable removes keys and artifacts of a pending setup', () async {
+    await identity.beginEnable();
+    await identity.abortEnable();
+    expect(await identity.load(), isNull);
+    expect(await store.read('favourites.sync.space_hash_key'), isNull);
+    expect(await store.read('favourites.sync.pending_enable'), isNull);
+    expect(await db.select(db.recoveryBundles).get(), isEmpty);
+    expect(await db.select(db.devicesCache).get(), isEmpty);
+  });
+
+  test('abortEnable is a no-op when nothing is pending', () async {
+    await identity.abortEnable();
+    expect(await identity.load(), isNull);
+  });
+
+  test('markAllDirty queues existing chats, items and attachments', () async {
+    final chat = await ChatRepository(db, HlcClock(deviceId: 'd')).create('Dev');
+    await ItemRepository(db, HlcClock(deviceId: 'd')).add(
+      chatId: chat.id,
+      text: 'x',
+    );
+    await identity.beginEnable();
+    await identity.markAllDirty();
+    final dirty = await db.select(db.syncDirty).get();
+    expect(dirty.map((r) => r.entityType), containsAll(['chat', 'item']));
   });
 }
