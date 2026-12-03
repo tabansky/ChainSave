@@ -503,6 +503,114 @@ pub async fn assert_code_one_time(pool: &PgPool) {
     );
 }
 
+/// A pairing session driven past the probe exchange.
+pub struct PairedSession {
+    pub state: AppState,
+    pub pairing_id: String,
+    pub target_cert: serde_json::Value,
+    pub source_seed: [u8; 32],
+}
+
+/// Creates and joins a session, records both probes, and returns it ready to authorize.
+pub async fn paired_session_until_probes(pool: &PgPool) -> PairedSession {
+    use tower::ServiceExt;
+
+    let owner_seed = [7u8; 32];
+    let state = test_state(pool.clone());
+    seed_space(pool, "space-1", owner_seed).await;
+    sqlx::query("UPDATE spaces SET head_seq = 10 WHERE space_id = 'space-1'")
+        .execute(pool)
+        .await
+        .expect("advance space head");
+    let app = test_app_with_state(state.clone());
+    let created = create_pairing(&app, TARGET_DEVICE_ID, [4u8; 32], [4u8; 32], [6u8; 32]).await;
+    let pairing_id = created["pairingId"]
+        .as_str()
+        .expect("pairing id")
+        .to_owned();
+
+    let join = json!({"code": created["code"], "ephemeralPub": hex(&[9u8; 32])});
+    let request = signed_json_request(
+        &state,
+        "POST",
+        "/v1/pairing/sessions/join",
+        &join,
+        "device-a",
+        owner_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::OK,
+        "join"
+    );
+
+    let probe = json!({"probe": b64(&[1u8; 64])});
+    let request = signed_json_request(
+        &state,
+        "PUT",
+        &format!("/v1/pairing/sessions/{pairing_id}/probe/source"),
+        &probe,
+        "device-a",
+        owner_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::OK,
+        "source probe"
+    );
+    let request = json_request(
+        "PUT",
+        &format!("/v1/pairing/sessions/{pairing_id}/probe/target"),
+        &probe,
+    );
+    assert_eq!(
+        app.oneshot(request).await.unwrap().status(),
+        axum::http::StatusCode::OK,
+        "target probe"
+    );
+
+    let target_cert = make_cert_with_keys(
+        "space-1",
+        TARGET_DEVICE_ID,
+        Some("device-a"),
+        owner_seed,
+        true,
+        [4u8; 32],
+    );
+    PairedSession {
+        state,
+        pairing_id,
+        target_cert,
+        source_seed: owner_seed,
+    }
+}
+
+/// Runs [`paired_session_until_probes`], then authorizes the target.
+pub async fn paired_session_until_authorized(pool: &PgPool, snapshot_seq: i64) -> PairedSession {
+    use tower::ServiceExt;
+
+    let fixture = paired_session_until_probes(pool).await;
+    let body = json!({
+        "cert": fixture.target_cert.clone(),
+        "envelope": b64(&[1u8; 32]),
+        "snapshotSeq": snapshot_seq,
+    });
+    let request = signed_json_request(
+        &fixture.state,
+        "POST",
+        &format!("/v1/pairing/sessions/{}/authorize", fixture.pairing_id),
+        &body,
+        "device-a",
+        fixture.source_seed,
+    );
+    let response = test_app_with_state(fixture.state.clone())
+        .oneshot(request)
+        .await
+        .expect("authorize request");
+    assert_eq!(response.status(), axum::http::StatusCode::OK, "authorize");
+    fixture
+}
+
 /// Reads a response body as JSON.
 pub async fn json_body(response: axum::response::Response) -> serde_json::Value {
     use http_body_util::BodyExt;

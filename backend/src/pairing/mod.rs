@@ -1,5 +1,6 @@
 //! Pairing session routes.
 
+pub mod authorize;
 pub mod sessions;
 
 use axum::Router;
@@ -44,6 +45,10 @@ pub fn authenticated_router(state: AppState) -> Router<AppState> {
         .route(
             "/v1/pairing/sessions/{pairing_id}/status",
             get(sessions::status),
+        )
+        .route(
+            "/v1/pairing/sessions/{pairing_id}/authorize",
+            post(authorize::authorize),
         )
         .route_layer(middleware::from_fn_with_state(state, require_auth))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))

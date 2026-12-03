@@ -595,7 +595,7 @@ fn decode_pub(value: &str) -> Result<Vec<u8>, AppError> {
     Ok(bytes)
 }
 
-fn parse_id(value: &str) -> Result<Uuid, AppError> {
+pub(super) fn parse_id(value: &str) -> Result<Uuid, AppError> {
     Uuid::parse_str(value).map_err(|_| AppError::not_found())
 }
 
@@ -603,7 +603,7 @@ fn code_ttl(state: &AppState) -> Result<TimeDelta, AppError> {
     TimeDelta::try_seconds(state.config.pairing_code_ttl_seconds).ok_or_else(AppError::internal)
 }
 
-fn session_ttl(state: &AppState) -> Result<TimeDelta, AppError> {
+pub(super) fn session_ttl(state: &AppState) -> Result<TimeDelta, AppError> {
     TimeDelta::try_seconds(state.config.pairing_session_ttl_seconds).ok_or_else(AppError::internal)
 }
 

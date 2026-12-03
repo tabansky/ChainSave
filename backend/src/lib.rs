@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod canonical;
 pub mod certs;
+pub mod cleanup;
 pub mod config;
 pub mod control;
 pub mod error;

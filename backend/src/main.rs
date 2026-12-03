@@ -46,10 +46,26 @@ async fn main() -> anyhow::Result<()> {
         config: Arc::new(config),
         rate_limiter,
     };
+    spawn_cleanup_loop(state.pool.clone());
     axum::serve(
         listener,
         app(state).into_make_service_with_connect_info::<SocketAddr>(),
     )
     .await
     .context("serve")
+}
+
+/// Sweeps expired nonces, sessions, and provisional devices every 5 minutes.
+fn spawn_cleanup_loop(pool: sqlx::PgPool) {
+    tokio::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_secs(5 * 60));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            interval.tick().await;
+            match backend::cleanup::cleanup_once(&pool).await {
+                Ok(stats) => tracing::debug!(?stats, "cleanup sweep"),
+                Err(err) => tracing::error!(?err, "cleanup sweep failed"),
+            }
+        }
+    });
 }
