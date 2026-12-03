@@ -1,12 +1,10 @@
-import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:http/http.dart' as http;
 
 import 'change_set.dart';
 import 'identity.dart';
-import 'relay_auth.dart';
+import 'signed_http.dart';
 import 'sync_crypto.dart';
 
 /// Base type for relay client failures.
@@ -112,19 +110,24 @@ class HttpRelayClient implements RelayClient {
     required this.crypto,
     http.Client? httpClient,
     this.timeout = const Duration(seconds: 15),
-  }) : _httpClient = httpClient ?? http.Client();
+  }) : _signed = SignedHttp(
+         baseUrl: baseUrl,
+         identity: identity,
+         crypto: crypto,
+         httpClient: httpClient,
+         timeout: timeout,
+       );
 
   final Uri baseUrl;
   final IdentityState identity;
   final SyncCrypto crypto;
-  final http.Client _httpClient;
   final Duration timeout;
+  final SignedHttp _signed;
 
   @override
   Future<int> push(ChangeSet changeSet) async {
     final body = utf8.encode(jsonEncode(changeSet.toJson()));
     final response = await _send('POST', _uri('changes'), body);
-    _requireSuccess(response);
     final json = _object(response);
     final seq = json['seq'];
     if (seq is! int) throw RelayProtocolError('Push response has no seq');
@@ -138,7 +141,6 @@ class HttpRelayClient implements RelayClient {
       _uri('changes', {'since': '$since', 'limit': '$limit'}),
       const [],
     );
-    _requireSuccess(response);
     final raw = _object(response)['changes'];
     if (raw is! List) throw RelayProtocolError('Pull response has no changes');
     return [
@@ -161,18 +163,12 @@ class HttpRelayClient implements RelayClient {
 
   @override
   Future<void> ack(int seq) async {
-    final response = await _send(
-      'POST',
-      _uri('acks'),
-      utf8.encode(jsonEncode({'seq': seq})),
-    );
-    _requireSuccess(response);
+    await _send('POST', _uri('acks'), utf8.encode(jsonEncode({'seq': seq})));
   }
 
   @override
   Future<RelayHead> heads() async {
     final response = await _send('GET', _uri('heads'), const []);
-    _requireSuccess(response);
     final json = _object(response);
     final seq = json['seq'];
     final stateHash = json['stateHash'];
@@ -205,45 +201,18 @@ class HttpRelayClient implements RelayClient {
 
   Future<http.Response> _send(String method, Uri uri, List<int> body) async {
     try {
-      final request = http.Request(method, uri)
-        ..headers.addAll({
-          ...buildRelayAuthHeaders(
-            identity: identity,
-            crypto: crypto,
-            method: method,
-            requestUri: uri,
-            body: body,
-          ),
-          'Content-Type': 'application/json',
-        })
-        ..bodyBytes = body;
-      final streamed = await _httpClient.send(request).timeout(timeout);
-      return await http.Response.fromStream(streamed).timeout(timeout);
-    } on SocketException catch (error) {
-      throw RelayUnavailable('Relay is unreachable: $error');
-    } on TimeoutException {
-      throw RelayUnavailable('Relay request timed out');
-    } on http.ClientException catch (error) {
-      throw RelayUnavailable('Relay request failed: $error');
-    }
-  }
-
-  void _requireSuccess(http.Response response) {
-    final status = response.statusCode;
-    if (status >= 200 && status < 300) return;
-    switch (status) {
-      case 401 || 403:
-        throw RelayAuthRejected('Relay rejected the device ($status)');
-      case 409:
-        throw RelaySnapshotRequired('Relay requires a snapshot ($status)');
-      case 413:
-        throw RelayPayloadTooLarge('Relay payload is too large ($status)');
-      case 426:
-        throw RelayUpdateRequired('Relay requires an update ($status)');
-      case 507:
-        throw RelayQuotaExceeded('Relay quota is exceeded ($status)');
-      default:
-        throw RelayProtocolError('Relay returned status $status');
+      return await _signed.send(method, uri, body);
+    } on BackendException catch (error) {
+      final status = error.statusCode;
+      throw switch (status) {
+        401 || 403 => RelayAuthRejected('Relay rejected the device ($status)'),
+        409 => RelaySnapshotRequired('Relay requires a snapshot ($status)'),
+        413 => RelayPayloadTooLarge('Relay payload is too large ($status)'),
+        426 => RelayUpdateRequired('Relay requires an update ($status)'),
+        507 => RelayQuotaExceeded('Relay quota is exceeded ($status)'),
+        _ when status == null => RelayUnavailable(error.message),
+        _ => RelayProtocolError('Relay returned status $status'),
+      };
     }
   }
 
