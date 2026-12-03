@@ -298,6 +298,27 @@ pub fn signed_request(
     request
 }
 
+/// Builds a signed `application/octet-stream` request ready for `Router::oneshot`.
+pub fn signed_bytes_request(
+    state: &AppState,
+    method: &str,
+    uri: &str,
+    body: &[u8],
+    device_id: &str,
+    seed: [u8; 32],
+) -> Request<Body> {
+    let uri: Uri = uri.parse().expect("valid uri");
+    let headers = auth_headers(state, device_id, &seed, method, &uri, body, now_ms());
+    let mut request = Request::builder()
+        .method(method)
+        .uri(uri)
+        .header("content-type", "application/octet-stream")
+        .body(Body::from(body.to_vec()))
+        .expect("valid request");
+    request.headers_mut().extend(headers);
+    request
+}
+
 /// Builds a client-shaped change-set body bound to `epoch` and `schema_version`.
 pub fn change_body(
     space_id: &str,
@@ -509,6 +530,7 @@ pub struct PairedSession {
     pub pairing_id: String,
     pub target_cert: serde_json::Value,
     pub source_seed: [u8; 32],
+    pub target_seed: [u8; 32],
 }
 
 /// Creates and joins a session, records both probes, and returns it ready to authorize.
@@ -582,6 +604,7 @@ pub async fn paired_session_until_probes(pool: &PgPool) -> PairedSession {
         pairing_id,
         target_cert,
         source_seed: owner_seed,
+        target_seed: [4u8; 32],
     }
 }
 
@@ -611,6 +634,343 @@ pub async fn paired_session_until_authorized(pool: &PgPool, snapshot_seq: i64) -
     fixture
 }
 
+/// Exercises snapshot chunk ordering, retries, auth, limits, and completion.
+pub async fn assert_snapshot_guards(pool: &PgPool) {
+    use axum::http::StatusCode;
+    use tower::ServiceExt;
+
+    let fixture = paired_session_until_authorized(pool, 0).await;
+    let app = test_app_with_state(fixture.state.clone());
+    let base = format!("/v1/pairing/sessions/{}/snapshot", fixture.pairing_id);
+    let chunk = |index: usize| format!("{base}/chunks/{index}");
+    let pairing_uuid = Uuid::parse_str(&fixture.pairing_id).expect("pairing uuid");
+
+    // A manifest is only published once the source finalizes the upload.
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &base,
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::CONFLICT,
+        "manifest before finalize"
+    );
+
+    // Chunks are contiguous and start at zero.
+    let request = signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &chunk(1),
+        &[9u8; 1],
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::CONFLICT,
+        "chunk gap"
+    );
+
+    let first = vec![1u8; 1024];
+    for attempt in 0..2 {
+        let request = signed_bytes_request(
+            &fixture.state,
+            "PUT",
+            &chunk(0),
+            &first,
+            "device-a",
+            fixture.source_seed,
+        );
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::OK,
+            "upload chunk 0 attempt {attempt}"
+        );
+    }
+
+    let request = signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &chunk(0),
+        &[2u8; 1024],
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::CONFLICT,
+        "conflicting retry"
+    );
+
+    let request = signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &chunk(1),
+        &[9u8; 1],
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::FORBIDDEN,
+        "target cannot upload"
+    );
+
+    let oversized = vec![0u8; fixture.state.config.snapshot_chunk_bytes + 4097];
+    let request = signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &chunk(1),
+        &oversized,
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::PAYLOAD_TOO_LARGE,
+        "oversized chunk"
+    );
+
+    sqlx::query("UPDATE pairing_sessions SET snapshot_bytes = $2 WHERE pairing_id = $1")
+        .bind(pairing_uuid)
+        .bind(fixture.state.config.snapshot_max_bytes)
+        .execute(pool)
+        .await
+        .expect("fill snapshot quota");
+    let request = signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &chunk(1),
+        &[9u8; 1],
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::INSUFFICIENT_STORAGE,
+        "snapshot quota"
+    );
+    sqlx::query("UPDATE pairing_sessions SET snapshot_bytes = 1024 WHERE pairing_id = $1")
+        .bind(pairing_uuid)
+        .execute(pool)
+        .await
+        .expect("restore snapshot bytes");
+
+    let finalize = |chunk_count: i64, digest: &str, seq: i64| {
+        serde_json::json!({
+            "chunkCount": chunk_count,
+            "plaintextDigest": digest,
+            "snapshot": {"seq": seq, "epoch": 0, "schemaVersion": 1, "stateHash": "bb"}
+        })
+    };
+    let digest = "aa".repeat(32);
+    for (body, label) in [
+        (finalize(0, &digest, 10), "no chunks"),
+        (finalize(2, &digest, 10), "chunk count mismatch"),
+        (finalize(1, "aa", 10), "short digest"),
+        (finalize(1, &"zz".repeat(32), 10), "non-hex digest"),
+        (finalize(1, &digest, 11), "snapshot past head"),
+    ] {
+        let request = signed_json_request(
+            &fixture.state,
+            "POST",
+            &format!("{base}/finalize"),
+            &body,
+            "device-a",
+            fixture.source_seed,
+        );
+        assert_eq!(
+            app.clone().oneshot(request).await.unwrap().status(),
+            StatusCode::BAD_REQUEST,
+            "{label}"
+        );
+    }
+
+    let request = signed_json_request(
+        &fixture.state,
+        "POST",
+        &format!("{base}/finalize"),
+        &finalize(1, &digest, 10),
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK,
+        "finalize"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &base,
+        b"",
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::FORBIDDEN,
+        "source cannot read manifest"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &base,
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    let manifest = json_body(app.clone().oneshot(request).await.unwrap()).await;
+    assert_eq!(manifest["chunkCount"], 1);
+    assert_eq!(manifest["plaintextDigest"], digest);
+    assert_eq!(manifest["snapshot"]["seq"], 10);
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &chunk(0),
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(bytes_body(response).await, first);
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &chunk(1),
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::NOT_FOUND,
+        "missing chunk"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &chunk(0),
+        b"",
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::FORBIDDEN,
+        "source cannot download chunks"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "POST",
+        &format!("{base}/complete"),
+        b"",
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::FORBIDDEN,
+        "source cannot complete"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "POST",
+        &format!("{base}/complete"),
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::NO_CONTENT,
+        "complete"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "POST",
+        &format!("{base}/complete"),
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::CONFLICT,
+        "complete twice"
+    );
+
+    let request = signed_bytes_request(
+        &fixture.state,
+        "PUT",
+        &chunk(1),
+        &[9u8; 1],
+        "device-a",
+        fixture.source_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::CONFLICT,
+        "upload after complete"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &base,
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::OK,
+        "manifest after complete"
+    );
+
+    let request = signed_request(
+        &fixture.state,
+        "GET",
+        &chunk(0),
+        b"",
+        TARGET_DEVICE_ID,
+        fixture.target_seed,
+    );
+    assert_eq!(
+        app.clone().oneshot(request).await.unwrap().status(),
+        StatusCode::NOT_FOUND,
+        "chunks deleted on complete"
+    );
+
+    let chunks: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM snapshot_chunks WHERE pairing_id = $1")
+            .bind(pairing_uuid)
+            .fetch_one(pool)
+            .await
+            .expect("count chunks");
+    assert_eq!(chunks, 0, "chunks deleted");
+    let state: String =
+        sqlx::query_scalar("SELECT state FROM pairing_sessions WHERE pairing_id = $1")
+            .bind(pairing_uuid)
+            .fetch_one(pool)
+            .await
+            .expect("session state");
+    assert_eq!(state, "complete");
+}
+
 /// Reads a response body as JSON.
 pub async fn json_body(response: axum::response::Response) -> serde_json::Value {
     use http_body_util::BodyExt;
@@ -621,4 +981,16 @@ pub async fn json_body(response: axum::response::Response) -> serde_json::Value 
         .expect("body collects")
         .to_bytes();
     serde_json::from_slice(&bytes).expect("body is json")
+}
+
+/// Reads a response body as raw bytes.
+pub async fn bytes_body(response: axum::response::Response) -> Vec<u8> {
+    use http_body_util::BodyExt;
+    response
+        .into_body()
+        .collect()
+        .await
+        .expect("body collects")
+        .to_bytes()
+        .to_vec()
 }

@@ -2,6 +2,7 @@
 
 pub mod authorize;
 pub mod sessions;
+pub mod snapshot;
 
 use axum::Router;
 use axum::extract::DefaultBodyLimit;
@@ -52,4 +53,28 @@ pub fn authenticated_router(state: AppState) -> Router<AppState> {
         )
         .route_layer(middleware::from_fn_with_state(state, require_auth))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+}
+
+/// Routes that stage a snapshot between the source and the target.
+pub fn snapshot_router(state: AppState) -> Router<AppState> {
+    let body_limit = state.config.snapshot_chunk_bytes.saturating_add(4096);
+    Router::new()
+        .route(
+            "/v1/pairing/sessions/{pairing_id}/snapshot/chunks/{index}",
+            put(snapshot::upload_chunk).get(snapshot::download_chunk),
+        )
+        .route(
+            "/v1/pairing/sessions/{pairing_id}/snapshot/finalize",
+            post(snapshot::finalize),
+        )
+        .route(
+            "/v1/pairing/sessions/{pairing_id}/snapshot",
+            get(snapshot::manifest),
+        )
+        .route(
+            "/v1/pairing/sessions/{pairing_id}/snapshot/complete",
+            post(snapshot::complete),
+        )
+        .layer(DefaultBodyLimit::max(body_limit))
+        .route_layer(middleware::from_fn_with_state(state, require_auth))
 }
