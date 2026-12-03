@@ -214,6 +214,37 @@ async fn oversized_envelope_is_rejected(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn chunked_json_over_control_limit_returns_413(pool: sqlx::PgPool) {
+    let owner_seed = [7u8; 32];
+    let state = common::test_state(pool.clone());
+    common::seed_space(&pool, "space-1", owner_seed).await;
+    let cert = common::make_cert("space-1", "device-a", None, owner_seed, true);
+    let body = json!({
+        "cert": cert,
+        "envelope": STANDARD.encode([1u8; 32]),
+        "snapshotSeq": 0,
+        "pad": "x".repeat(64 * 1024),
+    });
+    let request = common::signed_json_request(
+        &state,
+        "POST",
+        "/v1/spaces/space-1/devices",
+        &body,
+        "device-a",
+        owner_seed,
+    );
+    let response = common::test_app_with_state(state)
+        .oneshot(request)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        json_body(response).await,
+        json!({ "error": "payload_too_large" })
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn roster_omits_revoked_devices(pool: sqlx::PgPool) {
     let owner_seed = [7u8; 32];
     let state = common::test_state(pool.clone());

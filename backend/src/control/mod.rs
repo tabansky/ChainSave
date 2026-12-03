@@ -6,7 +6,7 @@ pub mod recovery;
 pub mod spaces;
 
 use axum::Router;
-use axum::extract::Request;
+use axum::extract::{DefaultBodyLimit, Request};
 use axum::http::header::CONTENT_LENGTH;
 use axum::middleware::{self, Next};
 use axum::response::Response;
@@ -25,6 +25,7 @@ pub fn public_router() -> Router<AppState> {
         .route("/v1/spaces", post(spaces::create_space))
         .route("/v1/spaces/{space_id}", get(spaces::get_space))
         .route_layer(middleware::from_fn(limit_body))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 /// Routes that require an authenticated device.
@@ -44,6 +45,7 @@ pub fn authenticated_router(state: AppState) -> Router<AppState> {
         )
         .route_layer(middleware::from_fn_with_state(state, require_auth))
         .route_layer(middleware::from_fn(limit_body))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 /// Rejects a request whose authenticated device belongs to another space.
@@ -56,8 +58,8 @@ pub(crate) fn require_space(auth: &AuthDevice, space_id: &str) -> Result<(), App
 }
 
 async fn limit_body(request: Request, next: Next) -> Result<Response, AppError> {
-    // shortcut: chunked bodies without Content-Length fall through; axum's
-    // default 2 MiB extractor limit and its rejection mapping are the backstop.
+    // shortcut: chunked bodies without Content-Length skip this early check;
+    // the router's DefaultBodyLimit bounds the extractor read instead.
     if request
         .headers()
         .get(CONTENT_LENGTH)

@@ -39,7 +39,8 @@ create databases (it is the compose superuser). Shared helpers live in
 
 ## Configuration
 
-Every setting is optional; the defaults match the design contract.
+`BIND_ADDR` and the tuning settings are optional and default to the values
+below; `DATABASE_URL` is required.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -165,8 +166,15 @@ Finalize body:
 
 ## Hardening
 
-- Body limits: control-plane 64 KiB, pairing 64 KiB, relay `CHANGE_MAX_BYTES`,
-  snapshot chunk size + 4 KiB. Oversized bodies return JSON 413.
+- Body limits: control-plane 64 KiB (an early `Content-Length` check plus a
+  `DefaultBodyLimit` on the JSON extractor), pairing 64 KiB, relay
+  `CHANGE_MAX_BYTES`, snapshot chunk size + 4 KiB. Oversized bodies return
+  JSON 413, including chunked control-plane requests without `Content-Length`
+  once authentication has completed.
+- Signature verification needs the body before it can check the signature, so
+  authenticated routes buffer up to 32 MiB first; a body over 32 MiB returns
+  400 (`bad_request`), not 413, and the 64 KiB extractor limit applies only
+  after authentication succeeds.
 - The tracing layer records method, path, status, and latency only; request
   bodies and auth headers are never logged.
 - Pairing creates are limited per client IP (one global counter when the

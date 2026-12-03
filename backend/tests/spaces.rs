@@ -214,6 +214,27 @@ async fn json_rejections_use_error_envelope(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(migrations = "./migrations")]
+async fn chunked_body_over_control_limit_returns_json_413(pool: sqlx::PgPool) {
+    let app = common::test_app(pool);
+    let body = format!(
+        r#"{{"spaceId":"space-1","ownerSignPub":"","cert":{{}},"pad":"{}"}}"#,
+        "x".repeat(64 * 1024)
+    );
+    let request = Request::builder()
+        .method("POST")
+        .uri("/v1/spaces")
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert_eq!(
+        error_body(response).await,
+        json!({ "error": "payload_too_large" })
+    );
+}
+
+#[sqlx::test(migrations = "./migrations")]
 async fn seed_device_upserts_and_creates_cursor(pool: sqlx::PgPool) {
     common::seed_space(&pool, "space-1", [7u8; 32]).await;
     common::seed_device(&pool, "space-1", "device-a", &[8u8; 32], true).await;
