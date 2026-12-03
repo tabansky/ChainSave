@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:sodium/sodium.dart';
 
 import '../crypto/key_manager.dart';
 import '../db/app_database.dart';
@@ -16,6 +17,15 @@ const pendingEnableName = 'chainsave.sync.pending_enable';
 
 const _keyBytes = 32;
 const _epoch = 0;
+
+/// Used by the top-level helpers that cannot receive an injected instance.
+final _defaultCrypto = SyncCrypto(_syncSodium());
+
+Sodium _syncSodium() {
+  final sodium = SodiumInit.init();
+  if (sodium is Sodium) return sodium;
+  throw UnsupportedError('Synchronous sodium initialization is unavailable');
+}
 
 class IdentityException implements Exception {
   IdentityException(this.message);
@@ -227,7 +237,7 @@ class SyncIdentity {
       final keyEnvelope = crypto.sealTo(
         publicKey: wrap.publicKey,
         message: utf8.encode(
-          canonicalJson(_keyEnvelopePayload(spaceHashKey, {_epoch: spaceKey0})),
+          canonicalJson(keyEnvelopePayload(spaceHashKey, {_epoch: spaceKey0})),
         ),
       );
 
@@ -328,6 +338,75 @@ class SyncIdentity {
   Future<IdentityState?> load() async {
     if (await keyManager.readString(pendingEnableName) != null) return null;
     return _readEnabled();
+  }
+
+  /// Returns this device's cached certificate, or null when absent.
+  Future<DeviceCert?> loadCert() async {
+    final deviceId = await keyManager.deviceId();
+    final rows = await (db.select(
+      db.devicesCache,
+    )..where((table) => table.cert.isNotNull())).get();
+    if (rows.isEmpty) return null;
+    var row = rows.where((row) => row.deviceId == deviceId).firstOrNull;
+    // A freshly joined device may only have its own certificate cached.
+    if (row == null && rows.length == 1) row = rows.single;
+    final certJson = row?.cert;
+    if (certJson == null) return null;
+    try {
+      return DeviceCert.fromJson(jsonDecode(certJson) as Map<String, Object?>);
+    } on Object {
+      throw IdentityException('Device certificate is malformed');
+    }
+  }
+
+  /// Persists an already-verified joined identity.
+  Future<void> writeJoinedIdentity({
+    required String spaceId,
+    required List<int> ownerSignPub,
+    required List<int> deviceSignSeed,
+    required List<int> deviceWrapSecret,
+    required List<int> spaceHashKey,
+    required Map<int, List<int>> spaceKeys,
+    required DeviceCert cert,
+  }) async {
+    _requireKeyBytes(ownerSignPub, 'ownerSignPub');
+    _requireKeyBytes(deviceSignSeed, 'deviceSignSeed');
+    _requireKeyBytes(deviceWrapSecret, 'deviceWrapSecret');
+    _requireKeyBytes(spaceHashKey, 'spaceHashKey');
+    if (spaceKeys.length != 1 || !spaceKeys.containsKey(_epoch)) {
+      throw IdentityException('Joined identity requires only epoch 0');
+    }
+    final spaceKey = _requireKeyBytes(spaceKeys[_epoch]!, 'space key');
+
+    await keyManager.writeBytes(spaceHashKeyName, spaceHashKey);
+    await keyManager.writeBytes(spaceKeyName, spaceKey);
+    await keyManager.writeBytes(deviceSignSeedName, deviceSignSeed);
+    await keyManager.writeBytes(deviceWrapSecretName, deviceWrapSecret);
+
+    await db.transaction(() async {
+      final updated =
+          await (db.update(
+            db.spaceConfigs,
+          )..where((table) => table.id.equals(1))).write(
+            SpaceConfigsCompanion(
+              spaceId: Value(spaceId),
+              ownerSignPub: Value(_hex(ownerSignPub)),
+            ),
+          );
+      if (updated != 1) {
+        throw InconsistentIdentity('Space config row is missing');
+      }
+      await db
+          .into(db.devicesCache)
+          .insertOnConflictUpdate(
+            DevicesCacheCompanion.insert(
+              deviceId: cert.deviceId,
+              signPub: Value(_hex(cert.signPub)),
+              wrapPub: Value(_hex(cert.wrapPub)),
+              cert: Value(canonicalJson(cert.toJson())),
+            ),
+          );
+    });
   }
 
   Future<void> _markDirty(String entityType, String entityId) => db
@@ -448,35 +527,87 @@ class SyncIdentity {
     required List<int> ownerSeed,
     required List<int> signPub,
     required List<int> wrapPub,
-  }) {
-    final payload = <String, Object?>{
-      'admin': true,
-      'deviceId': deviceId,
-      'issuedAt': issuedAt,
-      'issuerDeviceId': null,
-      'signPub': _hex(signPub),
-      'spaceId': spaceId,
-      'wrapPub': _hex(wrapPub),
-    };
-    return DeviceCert(
-      spaceId: spaceId,
-      deviceId: deviceId,
-      admin: true,
-      issuedAt: issuedAt,
-      issuerDeviceId: null,
-      signPub: signPub,
-      wrapPub: wrapPub,
-      signature: base64Encode(
-        crypto.sign(
-          seed: ownerSeed,
-          message: utf8.encode(canonicalJson(payload)),
-        ),
-      ),
-    );
-  }
+  }) => createPeerCert(
+    spaceId: spaceId,
+    deviceId: deviceId,
+    issuerDeviceId: null,
+    issuerSeed: ownerSeed,
+    signPub: signPub,
+    wrapPub: wrapPub,
+    issuedAt: issuedAt,
+    crypto: crypto,
+  );
 }
 
-Map<String, Object?> _keyEnvelopePayload(
+/// Builds and signs a device certificate. A null [issuerDeviceId] makes the
+/// owner root certificate.
+DeviceCert createPeerCert({
+  required String spaceId,
+  required String deviceId,
+  required String? issuerDeviceId,
+  required List<int> issuerSeed,
+  required List<int> signPub,
+  required List<int> wrapPub,
+  int? issuedAt,
+  SyncCrypto? crypto,
+}) {
+  final timestamp = issuedAt ?? DateTime.now().millisecondsSinceEpoch;
+  final payload = <String, Object?>{
+    'admin': true,
+    'deviceId': deviceId,
+    'issuedAt': timestamp,
+    'issuerDeviceId': issuerDeviceId,
+    'signPub': _hex(signPub),
+    'spaceId': spaceId,
+    'wrapPub': _hex(wrapPub),
+  };
+  return DeviceCert(
+    spaceId: spaceId,
+    deviceId: deviceId,
+    admin: true,
+    issuedAt: timestamp,
+    issuerDeviceId: issuerDeviceId,
+    signPub: signPub,
+    wrapPub: wrapPub,
+    signature: base64Encode(
+      (crypto ?? _defaultCrypto).sign(
+        seed: issuerSeed,
+        message: utf8.encode(canonicalJson(payload)),
+      ),
+    ),
+  );
+}
+
+/// Verifies [cert] up its issuer chain to a certificate signed by the owner.
+bool verifyCertChain({
+  required DeviceCert cert,
+  required List<int> ownerSignPub,
+  required Map<String, DeviceCert> roster,
+  int maxDepth = 8,
+  SyncCrypto? crypto,
+}) {
+  final verifier = crypto ?? _defaultCrypto;
+  var current = cert;
+  for (var depth = 0; depth < maxDepth; depth++) {
+    if (!current.admin || current.spaceId != cert.spaceId) return false;
+    final issuerId = current.issuerDeviceId;
+    final issuer = issuerId == null ? null : roster[issuerId];
+    final issuerKey = issuerId == null ? ownerSignPub : issuer?.signPub;
+    if (issuerKey == null) return false;
+    if (!verifyDeviceCert(
+      current,
+      crypto: verifier,
+      issuerPublicKey: issuerKey,
+    )) {
+      return false;
+    }
+    if (issuerId == null) return true;
+    current = issuer!;
+  }
+  return false;
+}
+
+Map<String, Object?> keyEnvelopePayload(
   List<int> spaceHashKey,
   Map<int, List<int>> spaceKeys,
 ) => {
@@ -565,6 +696,13 @@ Future<void> upsertTrustedDevice(
           cert: Value(canonicalJson(cert.toJson())),
         ),
       );
+}
+
+List<int> _requireKeyBytes(List<int> key, String name) {
+  if (key.length != _keyBytes) {
+    throw IdentityException('$name must be $_keyBytes bytes');
+  }
+  return key;
 }
 
 String _hex(List<int> bytes) =>

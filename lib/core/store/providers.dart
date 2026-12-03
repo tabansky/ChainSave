@@ -13,7 +13,9 @@ import '../platform/url_opener.dart';
 import '../preview/link_preview.dart';
 import '../settings/storage_limits.dart';
 import '../storage/blob_store.dart';
+import '../sync/control_plane_client.dart';
 import '../sync/relay_client.dart';
+import '../sync/signed_http.dart';
 import '../sync/sync_controller.dart';
 import '../sync/sync_crypto.dart';
 import '../time/hlc.dart';
@@ -89,6 +91,13 @@ final relayClientFactoryProvider = Provider<RelayClientFactory>(
     baseUrl: baseUrl,
     identity: identity,
     crypto: crypto,
+  ),
+);
+
+final controlPlaneClientFactoryProvider = Provider<ControlPlaneClientFactory>(
+  (_) => (baseUrl, identity, crypto) => ControlPlaneClient(
+    http: SignedHttp(baseUrl: baseUrl, identity: identity, crypto: crypto),
+    identity: identity,
   ),
 );
 

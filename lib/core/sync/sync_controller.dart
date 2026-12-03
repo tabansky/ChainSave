@@ -8,6 +8,7 @@ import '../store/app_store.dart';
 import '../store/providers.dart';
 import '../time/hlc.dart';
 import 'change_set.dart';
+import 'control_plane_client.dart';
 import 'identity.dart';
 import 'relay_client.dart';
 import 'sync_crypto.dart';
@@ -65,6 +66,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
   late HlcClock _clock;
   late SyncIdentity _identityRepository;
   late RelayClientFactory _clientFactory;
+  late ControlPlaneClientFactory _controlPlaneFactory;
 
   IdentityState? _identity;
   String? _relayUrl;
@@ -91,6 +93,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
       _crypto = await ref.watch(syncCryptoProvider.future);
       _clock = await ref.watch(hlcClockProvider.future);
       _clientFactory = ref.watch(relayClientFactoryProvider);
+      _controlPlaneFactory = ref.watch(controlPlaneClientFactoryProvider);
       _identityRepository = SyncIdentity(
         db: _db,
         keyManager: keyManager,
@@ -222,6 +225,7 @@ class SyncController extends AsyncNotifier<SyncStatus> {
       final relayUrl = Uri.parse(url);
       _set(SyncStatusKind.syncing);
       final client = _clientFactory(relayUrl, identity, _crypto);
+      await _ensureRegistered(identity, relayUrl);
       await SyncEngine(
         db: _db,
         crypto: _crypto,
@@ -266,6 +270,40 @@ class SyncController extends AsyncNotifier<SyncStatus> {
     } on Object catch (_) {
       _set(SyncStatusKind.error);
     }
+  }
+
+  /// Registers the owner device on every run; joined devices are already in
+  /// the roster and skip this.
+  Future<void> _ensureRegistered(IdentityState identity, Uri baseUrl) async {
+    final cert = await _identityRepository.loadCert();
+    if (cert == null) throw IdentityException('Device certificate is missing');
+    if (cert.issuerDeviceId != null) return;
+    final envelope =
+        await (_db.select(_db.keyEnvelopes)..where(
+              (table) =>
+                  table.spaceId.equals(identity.spaceId) &
+                  table.epoch.equals(identity.epoch) &
+                  table.deviceId.equals(identity.deviceId),
+            ))
+            .getSingleOrNull();
+    final bundle =
+        await (_db.select(_db.recoveryBundles)
+              ..where((table) => table.spaceId.equals(identity.spaceId)))
+            .getSingleOrNull();
+    if (envelope == null || bundle == null) {
+      throw IdentityException('Sync identity artifacts are missing');
+    }
+    await _controlPlaneFactory(
+      baseUrl,
+      identity,
+      _crypto,
+    ).ensureOwnerRegistration(
+      spaceId: identity.spaceId,
+      ownerSignPub: identity.ownerSignPub,
+      cert: cert,
+      envelope: envelope.envelope,
+      recoveryBundle: bundle.ciphertext,
+    );
   }
 
   void _startTriggers() {

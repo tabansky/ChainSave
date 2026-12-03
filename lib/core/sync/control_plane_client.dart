@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'identity.dart';
 import 'signed_http.dart';
+import 'sync_crypto.dart';
 
 /// Public fields of a space.
 class SpaceInfo {
@@ -28,6 +29,12 @@ class SpaceInfo {
   final int headSeq;
   final int schemaVersion;
 }
+
+typedef ControlPlaneClientFactory = ControlPlaneClient Function(
+  Uri baseUrl,
+  IdentityState identity,
+  SyncCrypto crypto,
+);
 
 /// Control-plane API: spaces, devices, envelopes, and recovery bundles.
 class ControlPlaneClient {

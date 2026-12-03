@@ -7,8 +7,10 @@ import 'package:chainsave/core/repositories/item_repository.dart';
 import 'package:chainsave/core/store/app_store.dart';
 import 'package:chainsave/core/store/providers.dart';
 import 'package:chainsave/core/sync/change_set.dart';
+import 'package:chainsave/core/sync/control_plane_client.dart';
 import 'package:chainsave/core/sync/identity.dart';
 import 'package:chainsave/core/sync/relay_client.dart';
+import 'package:chainsave/core/sync/signed_http.dart';
 import 'package:chainsave/core/sync/sync_controller.dart';
 import 'package:chainsave/core/sync/sync_crypto.dart';
 import 'package:chainsave/core/time/hlc.dart';
@@ -18,6 +20,31 @@ import 'package:sodium/sodium.dart';
 
 import '../../helpers/test_database.dart';
 import '../../support/fake_relay_server.dart';
+
+class _RegistrationCounter {
+  int calls = 0;
+}
+
+class _FakeControlPlaneClient extends ControlPlaneClient {
+  _FakeControlPlaneClient({
+    required super.http,
+    required super.identity,
+    required this.counter,
+  });
+
+  final _RegistrationCounter counter;
+
+  @override
+  Future<void> ensureOwnerRegistration({
+    required String spaceId,
+    required List<int> ownerSignPub,
+    required DeviceCert cert,
+    required List<int> envelope,
+    required List<int> recoveryBundle,
+  }) async {
+    counter.calls++;
+  }
+}
 
 class _TestAppStore extends AppStore {
   int reloads = 0;
@@ -71,6 +98,7 @@ void main() {
   late FakeRelayServer relay;
   late _TestAppStore appStore;
   late _HeadsGate headsGate;
+  late _RegistrationCounter registrations;
   late ProviderContainer container;
 
   setUpAll(() async {
@@ -86,6 +114,7 @@ void main() {
     addTearDown(relay.close);
     appStore = _TestAppStore();
     headsGate = _HeadsGate();
+    registrations = _RegistrationCounter();
     container = ProviderContainer.test(
       overrides: [
         databaseProvider.overrideWith((ref) async => db),
@@ -102,6 +131,17 @@ void main() {
               crypto: crypto,
             ),
             headsGate,
+          ),
+        ),
+        controlPlaneClientFactoryProvider.overrideWithValue(
+          (baseUrl, identity, crypto) => _FakeControlPlaneClient(
+            http: SignedHttp(
+              baseUrl: baseUrl,
+              identity: identity,
+              crypto: crypto,
+            ),
+            identity: identity,
+            counter: registrations,
           ),
         ),
         appStoreProvider.overrideWith(() => appStore),
@@ -126,6 +166,36 @@ void main() {
       crypto.signPublicKey(identity.deviceSignSeed),
     );
     return controller;
+  }
+
+  /// Writes a joined (non-owner) identity and enrolls it on [relay].
+  Future<void> joinExistingSpace() async {
+    final repository = SyncIdentity(
+      db: db,
+      keyManager: keyManager,
+      crypto: crypto,
+    );
+    final deviceId = await keyManager.deviceId();
+    final space = await db.select(db.spaceConfigs).getSingle();
+    final signSeed = List<int>.filled(32, 3);
+    final cert = createPeerCert(
+      spaceId: space.spaceId,
+      deviceId: deviceId,
+      issuerDeviceId: 'owner-device',
+      issuerSeed: List<int>.filled(32, 8),
+      signPub: crypto.signPublicKey(signSeed),
+      wrapPub: List<int>.filled(32, 4),
+    );
+    await repository.writeJoinedIdentity(
+      spaceId: space.spaceId,
+      ownerSignPub: crypto.signPublicKey(List<int>.filled(32, 7)),
+      deviceSignSeed: signSeed,
+      deviceWrapSecret: List<int>.filled(32, 4),
+      spaceHashKey: List<int>.filled(32, 5),
+      spaceKeys: {0: List<int>.filled(32, 6)},
+      cert: cert,
+    );
+    relay.registerDevice(deviceId, crypto.signPublicKey(signSeed));
   }
 
   SyncStatusKind kind() => container.read(syncStatusProvider).requireValue.kind;
@@ -247,5 +317,26 @@ void main() {
     await controller.setRelayUrl('http://127.0.0.1:1');
     await controller.syncNow();
     expect(kind(), SyncStatusKind.offline);
+  });
+
+  test('owner identity registers once per run', () async {
+    final controller = await enable();
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await controller.syncNow();
+
+    registrations.calls = 0;
+    await controller.syncNow();
+    expect(registrations.calls, 1);
+  });
+
+  test('joined identity skips owner registration', () async {
+    await joinExistingSpace();
+    final controller = container.read(syncStatusProvider.notifier);
+    await container.read(syncStatusProvider.future);
+    await controller.setRelayUrl(relay.baseUri.toString());
+    await controller.syncNow();
+    await controller.syncNow();
+
+    expect(registrations.calls, 0);
   });
 }
