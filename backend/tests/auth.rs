@@ -5,6 +5,7 @@ use axum::Router;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, Method, Request, StatusCode, Uri};
 use axum::middleware;
+use axum::response::IntoResponse;
 use axum::routing::post;
 use backend::auth::AuthDevice;
 use http_body_util::BodyExt;
@@ -55,21 +56,22 @@ async fn replay_and_bad_signature_are_rejected(pool: sqlx::PgPool) {
             .is_err()
     );
 
-    let mut bad = common::auth_headers(
+    let bad = common::auth_headers(
         &state,
         "device-a",
-        &seed,
+        &[9u8; 32],
         "GET",
         &uri,
         b"x",
         common::now_ms(),
     );
-    bad.insert("x-psm-signature", "AAAA".parse().unwrap());
-    assert!(
-        backend::auth::verify_request(&pool, &state.config, "GET", &uri, b"x", &bad)
-            .await
-            .is_err()
-    );
+    let response = backend::auth::verify_request(&pool, &state.config, "GET", &uri, b"x", &bad)
+        .await
+        .unwrap_err()
+        .into_response();
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body, r#"{"error":"unauthorized"}"#);
 }
 
 #[sqlx::test(migrations = "./migrations")]
@@ -203,4 +205,27 @@ async fn middleware_injects_device_and_preserves_body(pool: sqlx::PgPool) {
         .unwrap();
     let response = app.oneshot(unsigned).await.unwrap();
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[sqlx::test(migrations = "./migrations")]
+async fn oversized_content_length_returns_413(pool: sqlx::PgPool) {
+    let state = common::test_state(pool);
+    let app = Router::new()
+        .route("/v1/echo", post(|| async { "ok" }))
+        .layer(middleware::from_fn_with_state(
+            state.clone(),
+            backend::auth::require_auth,
+        ))
+        .with_state(state);
+
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri("/v1/echo")
+        .header("content-length", 32 * 1024 * 1024 + 1)
+        .body(Body::empty())
+        .unwrap();
+    let response = app.oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let body = response.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(body, r#"{"error":"payload_too_large"}"#);
 }

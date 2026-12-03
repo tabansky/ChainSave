@@ -2,7 +2,7 @@
 
 use axum::body::{Body, to_bytes};
 use axum::extract::{Request, State};
-use axum::http::{HeaderMap, Uri};
+use axum::http::{HeaderMap, Uri, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use base64::Engine as _;
@@ -122,14 +122,27 @@ pub async fn verify_request(
 ///
 /// # Errors
 ///
-/// Returns what [`verify_request`] returns, or [`AppError::bad_request`] when
-/// the body cannot be read.
+/// Returns what [`verify_request`] returns. Returns
+/// [`AppError::payload_too_large`] when `Content-Length` exceeds the 32 MiB cap,
+/// and [`AppError::bad_request`] when the body cannot be read.
 pub async fn require_auth(
     State(state): State<AppState>,
     request: Request,
     next: Next,
 ) -> Result<Response, AppError> {
     let (mut parts, body) = request.into_parts();
+    // shortcut: chunked bodies without Content-Length still fall through to
+    // `to_bytes`; downcasting LengthLimitError needs http-body-util as a normal
+    // dependency, which this task forbids.
+    if parts
+        .headers
+        .get(header::CONTENT_LENGTH)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<usize>().ok())
+        .is_some_and(|length| length > MAX_BODY_BYTES)
+    {
+        return Err(AppError::payload_too_large());
+    }
     let body = to_bytes(body, MAX_BODY_BYTES)
         .await
         .map_err(|_| AppError::bad_request())?;
