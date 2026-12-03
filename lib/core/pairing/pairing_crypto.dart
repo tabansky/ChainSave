@@ -2,18 +2,25 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart' show sha256;
+import 'package:sodium/sodium.dart' show PrecalculatedBox, SecureKey;
 
 import '../sync/sync_crypto.dart';
 
-/// Pairing handshake primitives: authenticated probes, session key and SAS.
+/// Pairing handshake primitives: authenticated probes, DH proof, session key
+/// and SAS.
 class PairingCrypto {
   PairingCrypto(this.crypto);
 
   static const probeDomain = 'psm/v1/pairing-probe';
+  static const dhProofDomain = 'psm/v1/pairing-dh-proof';
+  static const dhNonceDomain = 'psm/v1/pairing-dh-nonce';
   static const sessionDomain = 'psm/v1/pairing-session';
   static const sasDomain = 'psm/v1/pairing-sas';
 
   static const _keyBytes = 32;
+
+  // Exactly 32 bytes: the proof domain repeated and truncated.
+  static const _proofMessage = 'psm/v1/pairing-dh-proofpsm/v1/pa';
 
   final SyncCrypto crypto;
 
@@ -21,19 +28,17 @@ class PairingCrypto {
   ({List<int> publicKey, List<int> secretKey}) generateEphemeral() =>
       crypto.generateWrapKeyPair();
 
-  /// Builds a probe binding [pairingId], [role] and this side's [seed] and
-  /// device keys, prefixed with its nonce.
+  /// Builds a probe binding [pairingId], [role] and this side's device keys,
+  /// prefixed with its nonce.
   Uint8List makeProbe({
     required String pairingId,
     required String role,
-    required List<int> seed,
     required List<int> deviceSignPub,
     required List<int> deviceWrapPub,
     required List<int> ownSecret,
     required List<int> peerPublic,
     List<int>? nonce,
   }) {
-    _requireKey(seed, 'seed');
     _requireKey(deviceSignPub, 'deviceSignPub');
     _requireKey(deviceWrapPub, 'deviceWrapPub');
     final n = nonce == null
@@ -41,7 +46,7 @@ class PairingCrypto {
         : _bytes(nonce);
     final cipherText = crypto.boxEasy(
       message: utf8.encode(
-        _plaintext(pairingId, role, seed, deviceSignPub, deviceWrapPub),
+        _plaintext(pairingId, role, deviceSignPub, deviceWrapPub),
       ),
       nonce: n,
       publicKey: peerPublic,
@@ -52,8 +57,7 @@ class PairingCrypto {
 
   /// Opens a peer probe, requiring it to name [pairingId] and the role
   /// opposite [role] (the role of the side that created the probe).
-  ({List<int> seed, List<int> deviceSignPub, List<int> deviceWrapPub})
-  openProbe({
+  ({List<int> deviceSignPub, List<int> deviceWrapPub}) openProbe({
     required String pairingId,
     required String role,
     required List<int> ownSecret,
@@ -72,20 +76,15 @@ class PairingCrypto {
         secretKey: ownSecret,
       );
       final lines = utf8.decode(plaintext).split('\n');
-      if (lines.length != 6 || lines[0] != probeDomain) {
+      if (lines.length != 5 || lines[0] != probeDomain) {
         throw const PairingCryptoException('Probe does not match the pairing');
       }
       if (lines[1] != _peerRole(role) || lines[2] != pairingId) {
         throw const PairingCryptoException('Probe does not match the pairing');
       }
-      final seed = _requireKey(_decodeHex(lines[3]), 'seed');
-      final deviceSignPub = _requireKey(_decodeHex(lines[4]), 'deviceSignPub');
-      final deviceWrapPub = _requireKey(_decodeHex(lines[5]), 'deviceWrapPub');
-      return (
-        seed: seed,
-        deviceSignPub: deviceSignPub,
-        deviceWrapPub: deviceWrapPub,
-      );
+      final deviceSignPub = _requireKey(_decodeHex(lines[3]), 'deviceSignPub');
+      final deviceWrapPub = _requireKey(_decodeHex(lines[4]), 'deviceWrapPub');
+      return (deviceSignPub: deviceSignPub, deviceWrapPub: deviceWrapPub);
     } on PairingCryptoException {
       rethrow;
     } catch (error) {
@@ -93,20 +92,49 @@ class PairingCrypto {
     }
   }
 
-  /// Derives the 32-byte session key from both random seeds.
-  List<int> sessionKey({
+  /// Derives a deterministic X25519 proof from the ephemeral DH shared secret.
+  ///
+  /// Both sides compute the same value only when they agree on both ephemeral
+  /// public keys, so an active server that substitutes keys cannot make the two
+  /// sides' SAS or session key match.
+  List<int> dhProof({
     required String pairingId,
-    required List<int> sourceSeed,
-    required List<int> targetSeed,
-  }) => _digest(sessionDomain, pairingId, sourceSeed, targetSeed);
-
-  /// Derives a six-digit short authentication string from both seeds.
-  String sas({
-    required String pairingId,
-    required List<int> sourceSeed,
-    required List<int> targetSeed,
+    required List<int> ownSecret,
+    required List<int> peerPublic,
   }) {
-    final digest = _digest(sasDomain, pairingId, sourceSeed, targetSeed);
+    _requireKey(ownSecret, 'ownSecret');
+    _requireKey(peerPublic, 'peerPublic');
+    final secretKey = SecureKey.fromList(crypto.sodium, _bytes(ownSecret));
+    late final PrecalculatedBox precalc;
+    try {
+      precalc = crypto.sodium.crypto.box.precalculate(
+        publicKey: _bytes(peerPublic),
+        secretKey: secretKey,
+      );
+    } catch (error) {
+      throw PairingCryptoException('DH proof derivation failed', error);
+    } finally {
+      secretKey.dispose();
+    }
+    try {
+      return precalc.easy(
+        message: _bytes(utf8.encode(_proofMessage)),
+        nonce: _dhNonce(pairingId),
+      );
+    } catch (error) {
+      throw PairingCryptoException('DH proof derivation failed', error);
+    } finally {
+      precalc.dispose();
+    }
+  }
+
+  /// Derives the 32-byte session key from the DH [proof].
+  List<int> sessionKey({required String pairingId, required List<int> proof}) =>
+      _digest(sessionDomain, pairingId, proof);
+
+  /// Derives a six-digit short authentication string from the DH [proof].
+  String sas({required String pairingId, required List<int> proof}) {
+    final digest = _digest(sasDomain, pairingId, proof);
     final value =
         ((digest[0] << 24) | (digest[1] << 16) | (digest[2] << 8) | digest[3]) %
         1000000;
@@ -114,15 +142,21 @@ class PairingCrypto {
     return '${digits.substring(0, 3)} ${digits.substring(3)}';
   }
 
+  Uint8List _dhNonce(String pairingId) => Uint8List.fromList(
+    sha256
+        .convert([...utf8.encode('$dhNonceDomain\n$pairingId')])
+        .bytes
+        .sublist(0, crypto.sodium.crypto.box.nonceBytes),
+  );
+
   static String _plaintext(
     String pairingId,
     String role,
-    List<int> seed,
     List<int> deviceSignPub,
     List<int> deviceWrapPub,
   ) =>
-      '$probeDomain\n$role\n$pairingId\n${_hex(seed)}\n'
-      '${_hex(deviceSignPub)}\n${_hex(deviceWrapPub)}';
+      '$probeDomain\n$role\n$pairingId\n${_hex(deviceSignPub)}\n'
+      '${_hex(deviceWrapPub)}';
 
   static String _peerRole(String role) => switch (role) {
     'source' => 'target',
@@ -130,16 +164,8 @@ class PairingCrypto {
     _ => throw PairingCryptoException('Unknown pairing role: $role'),
   };
 
-  static List<int> _digest(
-    String domain,
-    String pairingId,
-    List<int> sourceSeed,
-    List<int> targetSeed,
-  ) => sha256.convert([
-    ...utf8.encode('$domain\n$pairingId'),
-    ...sourceSeed,
-    ...targetSeed,
-  ]).bytes;
+  static List<int> _digest(String domain, String pairingId, List<int> proof) =>
+      sha256.convert([...utf8.encode('$domain\n$pairingId'), ...proof]).bytes;
 
   static List<int> _requireKey(List<int> value, String name) {
     if (value.length != _keyBytes) {

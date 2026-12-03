@@ -75,12 +75,10 @@ class PairingController {
 
   IdentityState? _sourceIdentity;
   ({List<int> publicKey, List<int> secretKey})? _ephemeral;
-  List<int>? _sourceSeed;
   List<int>? _sessionKey;
   TargetDevice? _targetDevice;
 
   String? _targetDeviceId;
-  List<int>? _targetSeed;
   List<int>? _targetSignSeed;
   ({List<int> publicKey, List<int> secretKey})? _targetWrap;
 
@@ -95,12 +93,10 @@ class PairingController {
     try {
       _emit(phase: PairingPhase.creatingCode);
       final deviceId = await keyManager.deviceId();
-      final seed = crypto.sodium.randombytes.buf(32);
       final signSeed = crypto.sodium.randombytes.buf(32);
       final wrap = crypto.generateWrapKeyPair();
       final ephemeral = pairingCrypto.generateEphemeral();
       _targetDeviceId = deviceId;
-      _targetSeed = seed;
       _targetSignSeed = signSeed;
       _targetWrap = wrap;
       _ephemeral = ephemeral;
@@ -145,8 +141,6 @@ class PairingController {
       _serverUrl = serverUrl;
       final ephemeral = pairingCrypto.generateEphemeral();
       _ephemeral = ephemeral;
-      final seed = crypto.sodium.randombytes.buf(32);
-      _sourceSeed = seed;
       final client = _clientFor(serverUrl, identity);
       _client = client;
 
@@ -163,7 +157,6 @@ class PairingController {
       final probe = pairingCrypto.makeProbe(
         pairingId: join.pairingId,
         role: 'source',
-        seed: seed,
         deviceSignPub: cert.signPub,
         deviceWrapPub: cert.wrapPub,
         ownSecret: ephemeral.secretKey,
@@ -251,19 +244,13 @@ class PairingController {
       );
     }
     _targetDevice = status.target;
-    final sourceSeed = _sourceSeed!;
-    _sessionKey = pairingCrypto.sessionKey(
+    final proof = pairingCrypto.dhProof(
       pairingId: pairingId,
-      sourceSeed: sourceSeed,
-      targetSeed: opened.seed,
+      ownSecret: ephemeral.secretKey,
+      peerPublic: targetEphemeral,
     );
-    await _waitForSas(
-      pairingCrypto.sas(
-        pairingId: pairingId,
-        sourceSeed: sourceSeed,
-        targetSeed: opened.seed,
-      ),
-    );
+    _sessionKey = pairingCrypto.sessionKey(pairingId: pairingId, proof: proof);
+    await _waitForSas(pairingCrypto.sas(pairingId: pairingId, proof: proof));
 
     await syncController.withSyncPaused(() async {
       _emit(phase: PairingPhase.preparingSnapshot);
@@ -340,36 +327,29 @@ class PairingController {
     );
     final sourceProbe = base64Decode(poll.sourceProbe!);
     final sourceEphemeral = _decodeHex(poll.sourceEphemeralPub!);
-    final opened = pairingCrypto.openProbe(
+    pairingCrypto.openProbe(
       pairingId: pairingId,
       role: 'target',
       ownSecret: ephemeral.secretKey,
       peerPublic: sourceEphemeral,
       probe: sourceProbe,
     );
-    final targetSeed = _targetSeed!;
     final targetProbe = pairingCrypto.makeProbe(
       pairingId: pairingId,
       role: 'target',
-      seed: targetSeed,
       deviceSignPub: crypto.signPublicKey(_targetSignSeed!),
       deviceWrapPub: _targetWrap!.publicKey,
       ownSecret: ephemeral.secretKey,
       peerPublic: sourceEphemeral,
     );
     await _client!.putTargetProbe(pairingId: pairingId, probe: targetProbe);
-    _sessionKey = pairingCrypto.sessionKey(
+    final proof = pairingCrypto.dhProof(
       pairingId: pairingId,
-      sourceSeed: opened.seed,
-      targetSeed: targetSeed,
+      ownSecret: ephemeral.secretKey,
+      peerPublic: sourceEphemeral,
     );
-    await _waitForSas(
-      pairingCrypto.sas(
-        pairingId: pairingId,
-        sourceSeed: opened.seed,
-        targetSeed: targetSeed,
-      ),
-    );
+    _sessionKey = pairingCrypto.sessionKey(pairingId: pairingId, proof: proof);
+    await _waitForSas(pairingCrypto.sas(pairingId: pairingId, proof: proof));
 
     final authorized = await _waitForPoll((poll) => poll.cert != null);
     final cert = authorized.cert!;

@@ -18,15 +18,12 @@ void main() {
   final signPub = List<int>.generate(32, (i) => i + 1);
   final wrapPub = List<int>.generate(32, (i) => i + 65);
 
-  test('two sides derive the same session key and SAS', () {
+  test('two sides derive the same DH proof, session key and SAS', () {
     final a = pairing.generateEphemeral();
     final b = pairing.generateEphemeral();
-    final sourceSeed = List<int>.generate(32, (i) => i);
-    final targetSeed = List<int>.generate(32, (i) => i + 32);
     final aProbe = pairing.makeProbe(
       pairingId: 'p1',
       role: 'source',
-      seed: sourceSeed,
       deviceSignPub: signPub,
       deviceWrapPub: wrapPub,
       ownSecret: a.secretKey,
@@ -35,43 +32,20 @@ void main() {
     final bProbe = pairing.makeProbe(
       pairingId: 'p1',
       role: 'target',
-      seed: targetSeed,
       deviceSignPub: signPub,
       deviceWrapPub: wrapPub,
       ownSecret: b.secretKey,
       peerPublic: a.publicKey,
     );
-    final opened = pairing.openProbe(
+    final sourceProbe = pairing.openProbe(
       pairingId: 'p1',
       role: 'target',
       ownSecret: b.secretKey,
       peerPublic: a.publicKey,
       probe: aProbe,
     );
-    expect(opened.seed, sourceSeed);
-    expect(opened.deviceSignPub, signPub);
-    expect(opened.deviceWrapPub, wrapPub);
-    expect(
-      pairing.sessionKey(
-        pairingId: 'p1',
-        sourceSeed: sourceSeed,
-        targetSeed: targetSeed,
-      ),
-      pairing.sessionKey(
-        pairingId: 'p1',
-        sourceSeed: sourceSeed,
-        targetSeed: targetSeed,
-      ),
-    );
-    expect(
-      pairing.sas(
-        pairingId: 'p1',
-        sourceSeed: sourceSeed,
-        targetSeed: targetSeed,
-      ),
-      matches(RegExp(r'^\d{3} \d{3}$')),
-    );
-    // Both sides open the other probe and derive the same values.
+    expect(sourceProbe.deviceSignPub, signPub);
+    expect(sourceProbe.deviceWrapPub, wrapPub);
     expect(
       pairing
           .openProbe(
@@ -81,8 +55,61 @@ void main() {
             peerPublic: b.publicKey,
             probe: bProbe,
           )
-          .seed,
-      targetSeed,
+          .deviceSignPub,
+      signPub,
+    );
+
+    final sourceProof = pairing.dhProof(
+      pairingId: 'p1',
+      ownSecret: a.secretKey,
+      peerPublic: b.publicKey,
+    );
+    final targetProof = pairing.dhProof(
+      pairingId: 'p1',
+      ownSecret: b.secretKey,
+      peerPublic: a.publicKey,
+    );
+    expect(sourceProof, targetProof);
+    expect(
+      pairing.sessionKey(pairingId: 'p1', proof: sourceProof),
+      pairing.sessionKey(pairingId: 'p1', proof: targetProof),
+    );
+    expect(
+      pairing.sas(pairingId: 'p1', proof: sourceProof),
+      pairing.sas(pairingId: 'p1', proof: targetProof),
+    );
+    expect(
+      pairing.sas(pairingId: 'p1', proof: sourceProof),
+      matches(RegExp(r'^\d{3} \d{3}$')),
+    );
+  });
+
+  test('an active MITM with substituted ephemeral keys fails closed', () {
+    final source = pairing.generateEphemeral();
+    final target = pairing.generateEphemeral();
+    final serverForSource = pairing.generateEphemeral();
+    final serverForTarget = pairing.generateEphemeral();
+
+    // The server replaces the peer keys each side sees with its own keys, so
+    // the two sides no longer compute the same DH secret.
+    final sourceProof = pairing.dhProof(
+      pairingId: 'p1',
+      ownSecret: source.secretKey,
+      peerPublic: serverForSource.publicKey,
+    );
+    final targetProof = pairing.dhProof(
+      pairingId: 'p1',
+      ownSecret: target.secretKey,
+      peerPublic: serverForTarget.publicKey,
+    );
+
+    expect(
+      pairing.sas(pairingId: 'p1', proof: sourceProof),
+      isNot(pairing.sas(pairingId: 'p1', proof: targetProof)),
+    );
+    expect(
+      pairing.sessionKey(pairingId: 'p1', proof: sourceProof),
+      isNot(pairing.sessionKey(pairingId: 'p1', proof: targetProof)),
     );
   });
 
@@ -92,7 +119,6 @@ void main() {
     final aProbe = pairing.makeProbe(
       pairingId: 'p1',
       role: 'source',
-      seed: List<int>.filled(32, 1),
       deviceSignPub: signPub,
       deviceWrapPub: wrapPub,
       ownSecret: a.secretKey,
@@ -116,7 +142,6 @@ void main() {
     final aProbe = pairing.makeProbe(
       pairingId: 'p1',
       role: 'source',
-      seed: List<int>.filled(32, 1),
       deviceSignPub: signPub,
       deviceWrapPub: wrapPub,
       ownSecret: a.secretKey,
@@ -135,60 +160,26 @@ void main() {
   });
 
   test('session key is 32 bytes and bound to the pairing id', () {
-    final sourceSeed = List<int>.generate(32, (i) => i);
-    final targetSeed = List<int>.generate(32, (i) => i + 32);
-    final key = pairing.sessionKey(
-      pairingId: 'p1',
-      sourceSeed: sourceSeed,
-      targetSeed: targetSeed,
-    );
+    final proof = List<int>.generate(48, (i) => i);
+    final key = pairing.sessionKey(pairingId: 'p1', proof: proof);
     expect(key, hasLength(32));
+    expect(pairing.sessionKey(pairingId: 'p2', proof: proof), isNot(key));
     expect(
-      pairing.sessionKey(
-        pairingId: 'p2',
-        sourceSeed: sourceSeed,
-        targetSeed: targetSeed,
-      ),
-      isNot(key),
-    );
-    expect(
-      pairing.sas(
-        pairingId: 'p1',
-        sourceSeed: sourceSeed,
-        targetSeed: targetSeed,
-      ),
-      isNot(
-        pairing.sas(
-          pairingId: 'p2',
-          sourceSeed: sourceSeed,
-          targetSeed: targetSeed,
-        ),
-      ),
+      pairing.sas(pairingId: 'p1', proof: proof),
+      isNot(pairing.sas(pairingId: 'p2', proof: proof)),
     );
   });
 
   test('session key and SAS match the protocol vectors', () {
-    final sourceSeed = List<int>.generate(32, (i) => i);
-    final targetSeed = List<int>.generate(32, (i) => i + 32);
+    final proof = List<int>.generate(48, (i) => i);
     expect(
       pairing
-          .sessionKey(
-            pairingId: 'p1',
-            sourceSeed: sourceSeed,
-            targetSeed: targetSeed,
-          )
+          .sessionKey(pairingId: 'p1', proof: proof)
           .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
           .join(),
-      'c6578197f9b5ebed64701d85a36baaca2810a69230dd61a601c3e8ff83f52a2d',
+      'ebc3efa07cf4ce103803e41e093e202c83a47d0af3b26fb262c5249c63bc77bb',
     );
-    expect(
-      pairing.sas(
-        pairingId: 'p1',
-        sourceSeed: sourceSeed,
-        targetSeed: targetSeed,
-      ),
-      '613 264',
-    );
+    expect(pairing.sas(pairingId: 'p1', proof: proof), '261 971');
   });
 
   test('probing with a fixed nonce is deterministic', () {
@@ -198,7 +189,6 @@ void main() {
     Uint8List probe() => pairing.makeProbe(
       pairingId: 'p1',
       role: 'source',
-      seed: List<int>.filled(32, 1),
       deviceSignPub: signPub,
       deviceWrapPub: wrapPub,
       ownSecret: a.secretKey,
@@ -211,14 +201,12 @@ void main() {
     expect(first, second);
   });
 
-  test('the probe plaintext carries the seed and device keys', () {
+  test('the probe plaintext carries the device keys', () {
     final a = pairing.generateEphemeral();
     final b = pairing.generateEphemeral();
-    final seed = List<int>.filled(32, 9);
     final probe = pairing.makeProbe(
       pairingId: 'p1',
       role: 'source',
-      seed: seed,
       deviceSignPub: signPub,
       deviceWrapPub: wrapPub,
       ownSecret: a.secretKey,
@@ -235,7 +223,6 @@ void main() {
     expect(
       plaintext,
       'psm/v1/pairing-probe\nsource\np1\n'
-      '${seed.map((x) => x.toRadixString(16).padLeft(2, '0')).join()}\n'
       '${signPub.map((x) => x.toRadixString(16).padLeft(2, '0')).join()}\n'
       '${wrapPub.map((x) => x.toRadixString(16).padLeft(2, '0')).join()}',
     );
