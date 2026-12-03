@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:favourites/core/preview/link_preview_repository.dart';
+import 'package:chainsave/core/preview/link_preview_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/test_database.dart';

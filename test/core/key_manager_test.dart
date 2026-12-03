@@ -1,4 +1,4 @@
-import 'package:favourites/core/crypto/key_manager.dart';
+import 'package:chainsave/core/crypto/key_manager.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -77,7 +77,7 @@ void main() {
 
   test('rejects a malformed key already in the keyring', () async {
     final store = _MemoryStore();
-    store.values['favourites.local_db_key'] = 'abc';
+    store.values['chainsave.local_db_key'] = 'abc';
     final manager = KeyManager(store: store);
     expect(manager.localDbKeyHex(), throwsStateError);
   });

@@ -1,15 +1,15 @@
-import 'package:favourites/core/crypto/key_manager.dart';
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/i18n/app_strings.dart';
-import 'package:favourites/core/i18n/en.dart';
-import 'package:favourites/core/store/app_store.dart';
-import 'package:favourites/core/store/providers.dart';
-import 'package:favourites/core/sync/change_set.dart';
-import 'package:favourites/core/sync/identity.dart';
-import 'package:favourites/core/sync/relay_client.dart';
-import 'package:favourites/core/sync/sync_crypto.dart';
-import 'package:favourites/core/time/hlc.dart';
-import 'package:favourites/features/settings/sync_section.dart';
+import 'package:chainsave/core/crypto/key_manager.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/i18n/app_strings.dart';
+import 'package:chainsave/core/i18n/en.dart';
+import 'package:chainsave/core/store/app_store.dart';
+import 'package:chainsave/core/store/providers.dart';
+import 'package:chainsave/core/sync/change_set.dart';
+import 'package:chainsave/core/sync/identity.dart';
+import 'package:chainsave/core/sync/relay_client.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/time/hlc.dart';
+import 'package:chainsave/features/settings/sync_section.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -97,7 +97,7 @@ void main() {
     await tester.pump();
     await tester.tap(confirm);
     await tester.pumpAndSettle();
-    expect(await scope.store.read('favourites.sync.pending_enable'), isNull);
+    expect(await scope.store.read('chainsave.sync.pending_enable'), isNull);
     expect(find.textContaining(RegExp(r'^[0-9a-f]{64}$')), findsNothing);
     expect(find.text('Sync enabled'), findsOneWidget);
   });
@@ -116,7 +116,7 @@ void main() {
       find.widgetWithText(FilledButton, 'I saved my recovery secret'),
     );
     await tester.pumpAndSettle();
-    expect(await scope.store.read('favourites.sync.pending_enable'), isNull);
+    expect(await scope.store.read('chainsave.sync.pending_enable'), isNull);
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.text('Sync enabled'), findsOneWidget);
   });
@@ -127,8 +127,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(await scope.store.read('favourites.sync.space_hash_key'), isNull);
-    expect(await scope.store.read('favourites.sync.pending_enable'), isNull);
+    expect(await scope.store.read('chainsave.sync.space_hash_key'), isNull);
+    expect(await scope.store.read('chainsave.sync.pending_enable'), isNull);
   });
 
   testWidgets('invalid relay URL shows a localized error', (tester) async {

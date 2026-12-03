@@ -65,11 +65,11 @@ static void my_application_activate(GApplication* application) {
   if (use_header_bar) {
     GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
     gtk_widget_show(GTK_WIDGET(header_bar));
-    gtk_header_bar_set_title(header_bar, "favourites");
+    gtk_header_bar_set_title(header_bar, "ChainSave");
     gtk_header_bar_set_show_close_button(header_bar, TRUE);
     gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
   } else {
-    gtk_window_set_title(window, "favourites");
+    gtk_window_set_title(window, "ChainSave");
   }
 
   gtk_window_set_default_size(window, 1280, 720);
@@ -97,7 +97,7 @@ static void my_application_activate(GApplication* application) {
 
   self->titlebar_channel = fl_method_channel_new(
       fl_engine_get_binary_messenger(fl_view_get_engine(view)),
-      "favourites/titlebar_theme",
+      "chainsave/titlebar_theme",
       FL_METHOD_CODEC(fl_standard_method_codec_new()));
   fl_method_channel_set_method_call_handler(
       self->titlebar_channel, titlebar_channel_cb, self, nullptr);

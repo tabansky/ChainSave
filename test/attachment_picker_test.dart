@@ -1,4 +1,4 @@
-import 'package:favourites/core/models/item.dart';
+import 'package:chainsave/core/models/item.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

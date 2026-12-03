@@ -1,4 +1,4 @@
-package com.example.favourites
+package com.example.chainsave
 
 import io.flutter.embedding.android.FlutterActivity
 

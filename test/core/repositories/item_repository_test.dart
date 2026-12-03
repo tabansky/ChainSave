@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:drift/drift.dart' hide isNull;
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/db/open_database.dart';
-import 'package:favourites/core/repositories/chat_repository.dart';
-import 'package:favourites/core/repositories/item_repository.dart';
-import 'package:favourites/core/storage/stored_blob.dart';
-import 'package:favourites/core/time/hlc.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/db/open_database.dart';
+import 'package:chainsave/core/repositories/chat_repository.dart';
+import 'package:chainsave/core/repositories/item_repository.dart';
+import 'package:chainsave/core/storage/stored_blob.dart';
+import 'package:chainsave/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _key =

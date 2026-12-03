@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/settings/app_settings.dart';
-import 'package:favourites/core/settings/settings_controller.dart';
-import 'package:favourites/core/settings/settings_repository.dart';
-import 'package:favourites/core/store/providers.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/settings/app_settings.dart';
+import 'package:chainsave/core/settings/settings_controller.dart';
+import 'package:chainsave/core/settings/settings_repository.dart';
+import 'package:chainsave/core/store/providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

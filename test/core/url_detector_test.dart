@@ -1,4 +1,4 @@
-import 'package:favourites/core/capture/url_detector.dart';
+import 'package:chainsave/core/capture/url_detector.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

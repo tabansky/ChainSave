@@ -4,9 +4,7 @@ class RuStrings extends AppStrings {
   const RuStrings();
 
   @override
-  String get appTitle => 'Избранное';
-  @override
-  String get favourites => 'Избранное';
+  String get appTitle => 'ChainSave';
   @override
   String get localOnly => 'Только локально · приватно на этом устройстве';
   @override

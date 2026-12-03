@@ -1,6 +1,6 @@
-import 'package:favourites/core/i18n/app_strings.dart';
-import 'package:favourites/core/settings/app_settings.dart';
-import 'package:favourites/shared/utils/time.dart';
+import 'package:chainsave/core/i18n/app_strings.dart';
+import 'package:chainsave/core/settings/app_settings.dart';
+import 'package:chainsave/shared/utils/time.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

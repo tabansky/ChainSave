@@ -8,8 +8,8 @@ import 'router.dart';
 import 'theme.dart';
 import 'titlebar_theme.dart';
 
-class FavouritesApp extends ConsumerWidget {
-  const FavouritesApp({super.key});
+class ChainSaveApp extends ConsumerWidget {
+  const ChainSaveApp({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

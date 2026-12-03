@@ -1,12 +1,12 @@
 import 'dart:convert';
 
-import 'package:favourites/core/crypto/key_manager.dart';
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/repositories/chat_repository.dart';
-import 'package:favourites/core/repositories/item_repository.dart';
-import 'package:favourites/core/sync/identity.dart';
-import 'package:favourites/core/sync/sync_crypto.dart';
-import 'package:favourites/core/time/hlc.dart';
+import 'package:chainsave/core/crypto/key_manager.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/repositories/chat_repository.dart';
+import 'package:chainsave/core/repositories/item_repository.dart';
+import 'package:chainsave/core/sync/identity.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 
@@ -33,10 +33,10 @@ void main() {
   test('begin, confirm and backfill existing data', () async {
     final artifacts = await identity.beginEnable();
     expect(artifacts.recoverySecret, matches(RegExp(r'^[0-9a-f]{64}$')));
-    expect(await store.read('favourites.sync.space_hash_key'), isNotNull);
-    expect(await store.read('favourites.sync.space_key.0'), isNotNull);
-    expect(await store.read('favourites.sync.device_sign_seed'), isNotNull);
-    expect(await store.read('favourites.sync.device_wrap_secret'), isNotNull);
+    expect(await store.read('chainsave.sync.space_hash_key'), isNotNull);
+    expect(await store.read('chainsave.sync.space_key.0'), isNotNull);
+    expect(await store.read('chainsave.sync.device_sign_seed'), isNotNull);
+    expect(await store.read('chainsave.sync.device_wrap_secret'), isNotNull);
     expect(await identity.load(), isNull); // unconfirmed
     await identity.confirmEnable();
     final state = await identity.load();
@@ -94,7 +94,7 @@ void main() {
   });
 
   test('partial key state without a pending marker is inconsistent', () async {
-    await store.write('favourites.sync.space_hash_key', '00' * 32);
+    await store.write('chainsave.sync.space_hash_key', '00' * 32);
     await expectLater(identity.load(), throwsA(isA<InconsistentIdentity>()));
   });
 
@@ -130,8 +130,8 @@ void main() {
     await identity.beginEnable();
     await identity.abortEnable();
     expect(await identity.load(), isNull);
-    expect(await store.read('favourites.sync.space_hash_key'), isNull);
-    expect(await store.read('favourites.sync.pending_enable'), isNull);
+    expect(await store.read('chainsave.sync.space_hash_key'), isNull);
+    expect(await store.read('chainsave.sync.pending_enable'), isNull);
     expect(await db.select(db.recoveryBundles).get(), isEmpty);
     expect(await db.select(db.devicesCache).get(), isEmpty);
   });

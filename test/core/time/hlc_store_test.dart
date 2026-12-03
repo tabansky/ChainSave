@@ -1,7 +1,7 @@
-import 'package:favourites/core/repositories/chat_repository.dart';
-import 'package:favourites/core/repositories/item_repository.dart';
-import 'package:favourites/core/time/hlc.dart';
-import 'package:favourites/core/time/hlc_store.dart';
+import 'package:chainsave/core/repositories/chat_repository.dart';
+import 'package:chainsave/core/repositories/item_repository.dart';
+import 'package:chainsave/core/time/hlc.dart';
+import 'package:chainsave/core/time/hlc_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../../helpers/test_database.dart';

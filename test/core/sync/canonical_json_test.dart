@@ -1,4 +1,4 @@
-import 'package:favourites/core/sync/canonical_json.dart';
+import 'package:chainsave/core/sync/canonical_json.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

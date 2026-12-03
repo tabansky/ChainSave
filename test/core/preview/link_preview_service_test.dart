@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:favourites/core/preview/link_preview.dart';
+import 'package:chainsave/core/preview/link_preview.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -54,7 +54,7 @@ void main() {
     expect(metadata!.title, 'T');
     expect(metadata.imageBytes, [1, 2, 3]);
     expect(metadata.imageMimeType, 'image/png');
-    expect(requests.first.headers['user-agent'], 'Favourites/1.0');
+    expect(requests.first.headers['user-agent'], 'ChainSave/1.0');
     expect(requests.last.url, Uri.parse('https://example.org/i.png'));
   });
 

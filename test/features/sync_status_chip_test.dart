@@ -1,10 +1,10 @@
-import 'package:favourites/core/i18n/en.dart';
-import 'package:favourites/core/store/app_store.dart';
-import 'package:favourites/core/store/providers.dart';
-import 'package:favourites/core/sync/sync_controller.dart';
-import 'package:favourites/features/chats/chat_list_panel.dart';
-import 'package:favourites/features/chats/widgets/sync_status_chip.dart';
-import 'package:favourites/shared/utils/sync_status.dart';
+import 'package:chainsave/core/i18n/en.dart';
+import 'package:chainsave/core/store/app_store.dart';
+import 'package:chainsave/core/store/providers.dart';
+import 'package:chainsave/core/sync/sync_controller.dart';
+import 'package:chainsave/features/chats/chat_list_panel.dart';
+import 'package:chainsave/features/chats/widgets/sync_status_chip.dart';
+import 'package:chainsave/shared/utils/sync_status.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';

@@ -1,8 +1,8 @@
-import 'package:favourites/core/sync/change_set.dart';
-import 'package:favourites/core/sync/identity.dart';
-import 'package:favourites/core/sync/manifest.dart';
-import 'package:favourites/core/sync/relay_client.dart';
-import 'package:favourites/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/sync/change_set.dart';
+import 'package:chainsave/core/sync/identity.dart';
+import 'package:chainsave/core/sync/manifest.dart';
+import 'package:chainsave/core/sync/relay_client.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 

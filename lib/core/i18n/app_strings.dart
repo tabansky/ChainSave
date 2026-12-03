@@ -11,7 +11,6 @@ abstract class AppStrings {
   const AppStrings();
 
   String get appTitle;
-  String get favourites;
   String get localOnly;
   String get searchChats;
   String get newChat;

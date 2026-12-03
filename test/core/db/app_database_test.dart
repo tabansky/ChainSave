@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:drift/drift.dart';
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/db/open_database.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/db/open_database.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 const _key = '000102030405060708090a0b0c0d0e0f'

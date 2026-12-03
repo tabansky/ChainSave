@@ -27,7 +27,7 @@ final databaseProvider = FutureProvider<AppDatabase>((ref) async {
   final keyManager = ref.watch(keyManagerProvider);
   final dir = await getApplicationSupportDirectory();
   final db = await openEncryptedDatabase(
-    file: File('${dir.path}/favourites.db'),
+    file: File('${dir.path}/chainsave.db'),
     keyHex: await keyManager.localDbKeyHex(),
   );
   ref.onDispose(() {
@@ -65,7 +65,7 @@ final blobStoreProvider = FutureProvider<BlobStore>((ref) async {
   final sodium = await SodiumInit.init();
   return BlobStore(
     root: Directory('${dir.path}/blobs'),
-    tempRoot: Directory('${temp.path}/favourites'),
+    tempRoot: Directory('${temp.path}/chainsave'),
     limits: ref.watch(storageLimitsProvider),
     sodium: sodium,
   );

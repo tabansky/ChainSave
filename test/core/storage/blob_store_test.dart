@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:crypto/crypto.dart';
-import 'package:favourites/core/settings/storage_limits.dart';
-import 'package:favourites/core/storage/blob_store.dart';
+import 'package:chainsave/core/settings/storage_limits.dart';
+import 'package:chainsave/core/storage/blob_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 

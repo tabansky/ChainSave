@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:favourites/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 

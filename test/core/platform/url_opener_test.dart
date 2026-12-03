@@ -1,4 +1,4 @@
-import 'package:favourites/core/platform/url_opener.dart';
+import 'package:chainsave/core/platform/url_opener.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

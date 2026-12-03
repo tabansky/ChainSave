@@ -1,6 +1,6 @@
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/settings/app_settings.dart';
-import 'package:favourites/core/settings/settings_repository.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/settings/app_settings.dart';
+import 'package:chainsave/core/settings/settings_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 

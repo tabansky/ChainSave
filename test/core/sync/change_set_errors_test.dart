@@ -1,13 +1,13 @@
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/sync/canonical_json.dart';
-import 'package:favourites/core/sync/change_set.dart';
-import 'package:favourites/core/sync/identity.dart';
-import 'package:favourites/core/sync/manifest.dart';
-import 'package:favourites/core/sync/sync_crypto.dart';
-import 'package:favourites/core/time/hlc.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/sync/canonical_json.dart';
+import 'package:chainsave/core/sync/change_set.dart';
+import 'package:chainsave/core/sync/identity.dart';
+import 'package:chainsave/core/sync/manifest.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/time/hlc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 

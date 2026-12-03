@@ -1,8 +1,8 @@
 import 'dart:convert';
 
-import 'package:favourites/core/sync/identity.dart';
-import 'package:favourites/core/sync/relay_auth.dart';
-import 'package:favourites/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/sync/identity.dart';
+import 'package:chainsave/core/sync/relay_auth.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sodium/sodium.dart';
 

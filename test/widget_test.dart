@@ -1,25 +1,25 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:favourites/app/app.dart';
-import 'package:favourites/core/capture/attachment_picker.dart';
-import 'package:favourites/core/crypto/key_manager.dart';
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/models/item.dart';
-import 'package:favourites/core/platform/file_opener.dart';
-import 'package:favourites/core/platform/url_opener.dart';
-import 'package:favourites/core/preview/link_preview.dart';
-import 'package:favourites/core/repositories/item_repository.dart';
-import 'package:favourites/core/settings/settings_repository.dart';
-import 'package:favourites/core/settings/storage_limits.dart';
-import 'package:favourites/core/storage/blob_store.dart';
-import 'package:favourites/core/store/providers.dart';
-import 'package:favourites/core/sync/sync_controller.dart';
-import 'package:favourites/core/time/hlc.dart';
-import 'package:favourites/features/chats/chat_list_panel.dart';
-import 'package:favourites/features/chats/chat_view_panel.dart';
-import 'package:favourites/features/chats/chats_screen.dart';
-import 'package:favourites/features/chats/widgets/item_card.dart';
+import 'package:chainsave/app/app.dart';
+import 'package:chainsave/core/capture/attachment_picker.dart';
+import 'package:chainsave/core/crypto/key_manager.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/models/item.dart';
+import 'package:chainsave/core/platform/file_opener.dart';
+import 'package:chainsave/core/platform/url_opener.dart';
+import 'package:chainsave/core/preview/link_preview.dart';
+import 'package:chainsave/core/repositories/item_repository.dart';
+import 'package:chainsave/core/settings/settings_repository.dart';
+import 'package:chainsave/core/settings/storage_limits.dart';
+import 'package:chainsave/core/storage/blob_store.dart';
+import 'package:chainsave/core/store/providers.dart';
+import 'package:chainsave/core/sync/sync_controller.dart';
+import 'package:chainsave/core/time/hlc.dart';
+import 'package:chainsave/features/chats/chat_list_panel.dart';
+import 'package:chainsave/features/chats/chat_view_panel.dart';
+import 'package:chainsave/features/chats/chats_screen.dart';
+import 'package:chainsave/features/chats/widgets/item_card.dart';
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
@@ -123,7 +123,7 @@ void main() {
           syncStatusProvider.overrideWith(_FakeSyncController.new),
           ...overrides,
         ],
-        child: const FavouritesApp(),
+        child: const ChainSaveApp(),
       ),
     );
     await pumpRealAsync(tester);
@@ -449,7 +449,7 @@ void main() {
     await tester.pageBack();
     await tester.pumpAndSettle();
     expect(
-      Theme.of(tester.element(find.text('Favourites'))).brightness,
+      Theme.of(tester.element(find.text('ChainSave'))).brightness,
       Brightness.dark,
     );
   });
@@ -478,7 +478,7 @@ void main() {
     tester,
   ) async {
     await pumpApp(tester);
-    expect(find.text('Favourites'), findsOneWidget);
+    expect(find.text('ChainSave'), findsOneWidget);
     expect(find.byTooltip('New chat'), findsOneWidget);
     expect(find.text('Search chats'), findsOneWidget);
   });

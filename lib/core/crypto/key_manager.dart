@@ -57,8 +57,8 @@ class KeyManager {
       : _store = store,
         _uuid = uuid ?? const Uuid();
 
-  static const _dbKey = 'favourites.local_db_key';
-  static const _deviceKey = 'favourites.device_id';
+  static const _dbKey = 'chainsave.local_db_key';
+  static const _deviceKey = 'chainsave.device_id';
 
   final SecretStore _store;
   final Uuid _uuid;

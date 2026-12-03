@@ -1,4 +1,4 @@
-import 'package:favourites/core/preview/link_preview.dart';
+import 'package:chainsave/core/preview/link_preview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

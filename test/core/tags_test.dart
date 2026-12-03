@@ -1,4 +1,4 @@
-import 'package:favourites/core/text/tags.dart';
+import 'package:chainsave/core/text/tags.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

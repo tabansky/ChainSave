@@ -8,11 +8,11 @@ import '../ids/ids.dart';
 import 'canonical_json.dart';
 import 'sync_crypto.dart';
 
-const spaceHashKeyName = 'favourites.sync.space_hash_key';
-const spaceKeyName = 'favourites.sync.space_key.0';
-const deviceSignSeedName = 'favourites.sync.device_sign_seed';
-const deviceWrapSecretName = 'favourites.sync.device_wrap_secret';
-const pendingEnableName = 'favourites.sync.pending_enable';
+const spaceHashKeyName = 'chainsave.sync.space_hash_key';
+const spaceKeyName = 'chainsave.sync.space_key.0';
+const deviceSignSeedName = 'chainsave.sync.device_sign_seed';
+const deviceWrapSecretName = 'chainsave.sync.device_wrap_secret';
+const pendingEnableName = 'chainsave.sync.pending_enable';
 
 const _keyBytes = 32;
 const _epoch = 0;

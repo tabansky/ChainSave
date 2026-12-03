@@ -4,9 +4,7 @@ class RoStrings extends AppStrings {
   const RoStrings();
 
   @override
-  String get appTitle => 'Favorite';
-  @override
-  String get favourites => 'Favorite';
+  String get appTitle => 'ChainSave';
   @override
   String get localOnly => 'Doar local · privat pe acest dispozitiv';
   @override

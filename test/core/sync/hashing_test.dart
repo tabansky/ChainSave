@@ -1,6 +1,6 @@
 import 'dart:typed_data';
 
-import 'package:favourites/core/sync/hashing.dart';
+import 'package:chainsave/core/sync/hashing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

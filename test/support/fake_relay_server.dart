@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:favourites/core/sync/manifest.dart';
-import 'package:favourites/core/sync/relay_auth.dart';
-import 'package:favourites/core/sync/sync_crypto.dart';
+import 'package:chainsave/core/sync/manifest.dart';
+import 'package:chainsave/core/sync/relay_auth.dart';
+import 'package:chainsave/core/sync/sync_crypto.dart';
 
 /// One change stored by [FakeRelayServer]. [payload] stays mutable so engine
 /// tests can tamper with a stored change set.

@@ -30,7 +30,7 @@ class HttpLinkPreviewService implements LinkPreviewService {
     this.timeout = const Duration(seconds: 10),
   }) : _client = client ?? http.Client();
 
-  static const _userAgent = 'Favourites/1.0';
+  static const _userAgent = 'ChainSave/1.0';
   static const _maxHtmlBytes = 2 * 1024 * 1024;
   static const _maxImageBytes = 1024 * 1024;
   static const _imageTypes = {

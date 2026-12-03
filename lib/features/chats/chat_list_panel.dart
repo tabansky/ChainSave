@@ -119,7 +119,7 @@ class _ChatListPanelState extends ConsumerState<ChatListPanel> {
                   children: [
                     Expanded(
                       child: Text(
-                        s.favourites,
+                        s.appTitle,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: theme.textTheme.titleLarge?.copyWith(

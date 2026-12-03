@@ -1,8 +1,8 @@
 import 'dart:typed_data';
 
-import 'package:favourites/core/db/app_database.dart';
-import 'package:favourites/core/sync/entity_payload.dart';
-import 'package:favourites/core/sync/hashing.dart';
+import 'package:chainsave/core/db/app_database.dart';
+import 'package:chainsave/core/sync/entity_payload.dart';
+import 'package:chainsave/core/sync/hashing.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

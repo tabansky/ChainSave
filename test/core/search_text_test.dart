@@ -1,4 +1,4 @@
-import 'package:favourites/core/search/search_text.dart';
+import 'package:chainsave/core/search/search_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

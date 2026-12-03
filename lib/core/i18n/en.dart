@@ -4,9 +4,7 @@ class EnStrings extends AppStrings {
   const EnStrings();
 
   @override
-  String get appTitle => 'Favourites';
-  @override
-  String get favourites => 'Favourites';
+  String get appTitle => 'ChainSave';
   @override
   String get localOnly => 'Local only · private on this device';
   @override
